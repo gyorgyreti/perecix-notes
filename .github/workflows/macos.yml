@@ -1,0 +1,92 @@
+# macOS-telepítő (.dmg, Apple Siliconra és Intelre is). Inteles gépen épül, mert az Apple Silicon-os gépekre gyakran
+# órákat kell várni. A kész telepítő a futás oldalán, az „Artifacts” résznél tölthető le (GitHub-bejelentkezéssel).
+name: macOS-telepítő
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths-ignore:
+      - "**.md"
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Felület és tesztek
+        run: |
+          (cd app && npm ci && npm run build)
+          cargo test --release
+
+      - name: Telepítő (.dmg)
+        working-directory: app
+        env:
+          GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npx tauri build --target universal-apple-darwin --bundles app,dmg
+
+      # A telepített régi program adatmappájából és a LaunchAgentjéből áll át.
+      - name: Átállás a régi Post-it programról és próbaindítás
+        run: |
+          fail() { screencapture -x kepek/hiba.png || true; echo "::error title=Próba::$1"; exit 1; }
+          mkdir -p kepek
+          OLD="$HOME/Library/Application Support/Post-it"; NEW="$HOME/Library/Application Support/Perecix Notes"
+          AGENT="$HOME/Library/LaunchAgents/hu.postit.app.plist"
+          lipo -archs target/universal-apple-darwin/release/perecix-notes | grep arm64 | grep x86_64 || fail "nem mindkét géptípusra készült"
+          mkdir -p "$OLD" "$(dirname "$AGENT")"
+          cp crates/notes-core/tests-data/post-it-13/{notes,sync,settings}*.json "$OLD/"
+          BEFORE=$(cat "$OLD"/*.json | shasum)
+          printf '<?xml version="1.0"?><plist version="1.0"><dict><key>Label</key><string>hu.postit.app</string><key>ProgramArguments</key><array><string>/usr/bin/true</string></array></dict></plist>' > "$AGENT"
+          APP=$(ls -d target/universal-apple-darwin/release/bundle/macos/*.app | head -1)
+          "$APP/Contents/MacOS/perecix-notes" & PID=$!
+          sleep 15
+          kill -0 $PID 2>/dev/null || fail "a program kilépett"
+          screencapture -x kepek/inditas.png || true
+          grep -q helyi "$NEW/notes.json" || fail "a régi cetlik nem kerültek át"
+          [ "$(cat "$OLD"/*.json | shasum)" = "$BEFORE" ] || fail "a régi fájlok megváltoztak"
+          [ ! -e "$AGENT" ] || fail "a régi program továbbra is a géppel indul"
+          ls "$HOME/Library/LaunchAgents"; grep -l perecix-notes "$HOME"/Library/LaunchAgents/*.plist || fail "az automatikus indítás nem került át"
+          swift - $PID <<'S' || fail "nem látszik a cetli ablaka"
+          import CoreGraphics
+          let pid = Int(CommandLine.arguments[1])!
+          let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
+          let own = all.filter { $0["kCGWindowOwnerPID"] as? Int == pid }
+          own.forEach { print($0["kCGWindowLayer"]!, $0["kCGWindowBounds"]!) }
+          // Legalább egy cetli a többi ablak fölötti rétegben, és a főablak.
+          exit(own.contains { ($0["kCGWindowLayer"] as! Int) > 0 && (($0["kCGWindowBounds"] as! [String: Any])["Height"] as! Double) > 100 } && own.contains { ($0["kCGWindowLayer"] as! Int) == 0 } ? 0 : 1)
+          S
+          echo "::notice title=Próba (macOS)::elindult, a régi cetlik és az automatikus indítás átkerült"
+          kill $PID || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kepernyokepek-macos
+          path: kepek
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Perecix-Notes-mac
+          path: target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          if-no-files-found: error

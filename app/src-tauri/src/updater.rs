@@ -1,0 +1,66 @@
+//! Automatikus frissítés a GitHub-kiadások `latest.json`-ja alapján, aláírás-ellenőrzéssel. Indulás után és
+//! 6 óránként néz rá; telepíteni csak a felhasználó kérésére telepít.
+
+use std::time::Duration;
+
+use parking_lot::Mutex;
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_updater::{Update, UpdaterExt};
+
+use crate::state::AppState;
+
+#[derive(Default)]
+pub struct Pending(Mutex<Option<Update>>);
+
+#[derive(Clone, Serialize)]
+pub struct UpdateInfo {
+    pub version: String,
+}
+
+fn info(u: &Update) -> UpdateInfo {
+    UpdateInfo { version: u.version.clone() }
+}
+
+pub async fn check(app: &AppHandle) -> Result<Option<UpdateInfo>, String> {
+    let err = || app.state::<AppState>().tr("e_update_check");
+    let found = app.updater().map_err(|_| err())?.check().await.map_err(|_| err())?;
+    let out = found.as_ref().map(info);
+    *app.state::<Pending>().0.lock() = found;
+    let _ = app.emit("update", out.clone());
+    Ok(out)
+}
+
+pub fn pending(app: &AppHandle) -> Option<UpdateInfo> {
+    app.state::<Pending>().0.lock().as_ref().map(info)
+}
+
+pub async fn install(app: AppHandle) -> Result<(), String> {
+    let tr = |k: &str| app.state::<AppState>().tr(k);
+    if pending(&app).is_none() {
+        check(&app).await?;
+    }
+    let update = app.state::<Pending>().0.lock().clone().ok_or_else(|| tr("e_update_none"))?;
+    let (a, mut got) = (app.clone(), 0u64);
+    update
+        .download_and_install(
+            move |chunk, total| {
+                got += chunk as u64;
+                let _ = a.emit("update-progress", total.filter(|t| *t > 0).map(|t| got * 100 / t));
+            },
+            || {},
+        )
+        .await
+        .map_err(|e| format!("{} ({e})", tr("e_update_install")))?;
+    app.restart();
+}
+
+pub fn spawn(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(20)).await;
+        loop {
+            let _ = check(&app).await;
+            tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
+        }
+    });
+}

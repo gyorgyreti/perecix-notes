@@ -1,0 +1,112 @@
+import { addPluginListener, invoke } from '@tauri-apps/api/core';
+import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
+
+export interface Note {
+  id: string;
+  text: string;
+  color: string;
+  x: number | null;
+  y: number | null;
+  w: number;
+  h: number;
+  rotation: number;
+  opacity: number;
+  topmost: boolean;
+  visible: boolean;
+  done: boolean;
+  font_size: number;
+  updated: number;
+}
+
+export type HotkeyAction = 'new' | 'toggle' | 'clickthrough';
+
+export interface Settings {
+  language: 'system' | 'hu' | 'en';
+  theme: 'system' | 'light' | 'dark';
+  tooltips: boolean;
+  clickthrough: boolean;
+  hotkey_new: string;
+  hotkey_toggle: string;
+  hotkey_clickthrough: string;
+  /** Csak telefonon. */
+  handwriting: boolean;
+  started: boolean;
+  pinned: string[];
+}
+
+export interface Info {
+  version: string;
+  platform: 'windows' | 'macos' | 'linux' | 'android' | 'ios';
+  lang: 'hu' | 'en';
+  hidden_all: boolean;
+  save_error: string | null;
+  hotkeys_taken: HotkeyAction[];
+  settings: Settings;
+}
+
+export interface SyncStatus {
+  available: boolean;
+  signed_in: boolean;
+  need_relogin: boolean;
+  email: string;
+  busy: boolean;
+  error: '' | 'e_offline' | 'e_google';
+  last_sync: number;
+}
+
+export interface UpdateInfo {
+  version: string;
+}
+
+export const PALETTE = ['#fff799', '#ffb8d9', '#c2f5b5', '#b3dcff', '#ffd08a', '#dcc2ff'] as const;
+export const ARRANGE = ['grid', 'color', 'cascade', 'right', 'top', 'board', 'straighten'] as const;
+
+export const api = {
+  info: () => invoke<Info>('get_info'),
+  notes: () => invoke<Note[]>('list_notes'),
+  note: (id: string) => invoke<Note | null>('get_note', { id }),
+  ready: (id: string) => invoke<void>('note_ready', { id }),
+  update: (id: string, patch: Partial<Note>) => invoke<void>('update_note', { id, patch }),
+  create: () => invoke<Note>('create_note'),
+  remove: (id: string) => invoke<void>('delete_note', { id }),
+  newNear: (id: string) => invoke<void>('new_near', { id }),
+  resetPosition: (id: string) => invoke<void>('reset_position', { id }),
+  drag: (id: string) => invoke<void>('drag_note', { id }),
+  layout: (id: string, w: number, h: number, rotation: number, commit: boolean) => invoke<void>('layout_note', { id, w: Math.round(w), h: Math.round(h), rotation, commit }),
+  menu: (id: string) => invoke<void>('note_menu', { id }),
+  arrange: (mode: string) => invoke<void>('arrange', { mode }),
+  hideAll: (on: boolean) => invoke<void>('set_hidden_all', { on }),
+  settings: (patch: Partial<Settings>) => invoke<void>('set_settings', { patch }),
+  autostart: () => invoke<boolean>('get_autostart'),
+  setAutostart: (on: boolean) => invoke<void>('set_autostart', { on }),
+  sync: () => invoke<SyncStatus>('sync_status'),
+  login: () => invoke<void>('sync_login'),
+  logout: () => invoke<void>('sync_logout'),
+  syncNow: () => invoke<void>('sync_now'),
+  updateCheck: () => invoke<UpdateInfo | null>('update_check'),
+  updatePending: () => invoke<UpdateInfo | null>('update_pending'),
+  updateInstall: () => invoke<void>('update_install'),
+  quit: () => invoke<void>('quit'),
+};
+
+/** Ami csak a telefonon van: a Rust oldal és a Kotlin bővítmény parancsai. */
+export const phone = {
+  create: (patch: Partial<Note>) => invoke<Note>('create_note', { patch }),
+  pin: (id: string, on: boolean) => invoke<void>('pin_note', { id, on }),
+  route: () => invoke<{ route?: string }>('plugin:notes-mobile|route').then((r) => r.route),
+  onRoute: (f: () => void) => addPluginListener('notes-mobile', 'route', f),
+  keyboard: () => invoke<void>('plugin:notes-mobile|keyboard'),
+  notifications: () => invoke<{ allowed: boolean }>('plugin:notes-mobile|notifications').then((r) => r.allowed),
+  /** Hamis, ha a kezdőképernyő nem engedi, hogy az app tegyen ki widgetet. */
+  widget: (id = '') => invoke<{ asked: boolean }>('plugin:notes-mobile|widget', { id }).then((r) => r.asked),
+  theme: (dark: boolean, color: string) => invoke<void>('plugin:notes-mobile|theme', { dark, color }),
+};
+
+/** Feliratkozás a program eseményeire; a visszaadott függvény leiratkoztat. */
+export function on<T>(events: Record<string, (payload: T & any) => void>): () => void {
+  const win = getCurrentWebviewWindow();
+  const subs = Object.entries(events).map(([name, f]) => win.listen(name, (e) => f(e.payload as any)));
+  return () => subs.forEach((s) => s.then((un) => un()));
+}
+
+export const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));

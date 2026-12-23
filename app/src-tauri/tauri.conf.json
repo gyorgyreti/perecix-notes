@@ -1,0 +1,73 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Perecix Notes",
+  "version": "1.1.1",
+  "identifier": "hu.perecix.notes",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1430",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "macOSPrivateApi": true,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src ipc: http://ipc.localhost; font-src 'self' data:",
+      "freezePrototype": true
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis",
+      "dmg",
+      "app"
+    ],
+    "publisher": "Perecix",
+    "copyright": "MIT",
+    "category": "Productivity",
+    "shortDescription": "Notes on your screen, above every window",
+    "longDescription": "Perecix Notes: sticky notes that stay on your screen, above every window, in sync between your machines through your own Google Drive.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "English",
+          "Hungarian"
+        ],
+        "displayLanguageSelector": false,
+        "installerHooks": "nsis/hooks.nsh",
+        "customLanguageFiles": {
+          "Hungarian": "nsis/Hungarian.nsh"
+        }
+      },
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IERFQzU2RTY1QUZFNEI0MEIKUldRTHRPU3ZaVzdGM3Y1VWZQaDZZMFFJMkNvYW9zYlVFZ0lvWTVRNUNaMmd3OTdsNjJGejdBMjAK",
+      "endpoints": [
+        "https://github.com/gyorgyreti/perecix-notes/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+  <cloud-backup>
+    <include domain="root" path="notes/" />
+    <exclude domain="root" path="notes/secrets/" />
+  </cloud-backup>
+  <device-transfer>
+    <include domain="root" path="notes/" />
+    <exclude domain="root" path="notes/secrets/" />
+  </device-transfer>
+</data-extraction-rules>

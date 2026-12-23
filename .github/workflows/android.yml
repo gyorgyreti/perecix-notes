@@ -1,0 +1,160 @@
+# Android-telepítő (APK) és a kipróbálása emulátoron. A kész APK a futás oldalán, az „Artifacts” résznél tölthető
+# le (GitHub-bejelentkezéssel). Aláírás: ha van ANDROID_KEYSTORE titkos beállítás, azzal, így a telefonon a régi
+# változat fölé telepíthető; enélkül egy futásonként új próbakulccsal, ami csak kipróbálásra jó, kiadásra nem.
+name: Android-telepítő
+
+on:
+  workflow_dispatch:
+  workflow_call:
+  pull_request:
+    paths-ignore:
+      - "**.md"
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Az emulátor x86-os, a telefonok ARM-osak: ugyanaz a kiadási fordítás, külön csomagban.
+          - name: telefon
+            targets: aarch64-linux-android,armv7-linux-androideabi
+            args: --target aarch64 --target armv7
+          - name: emulator
+            targets: x86_64-linux-android
+            args: --target x86_64
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.targets }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android-${{ matrix.name }}
+
+      # A csomagtárak a GitHub gépeit időnként visszautasítják (429), ha minden futás mindent újra letölt.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('app/package-lock.json', 'crates/tauri-plugin-notes-mobile/android/build.gradle.kts') }}
+          restore-keys: gradle-
+
+      - name: Felület
+        working-directory: app
+        run: |
+          npm ci
+          npm run check
+
+      - name: APK
+        working-directory: app
+        env:
+          GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
+        run: |
+          mkdir -p ~/.gradle/init.d && cp ../.github/scripts/maven-tukor.init.gradle ~/.gradle/init.d/
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          npx tauri android init --ci
+          cp -r src-tauri/icons/android/* src-tauri/gen/android/app/src/main/res/
+          rm -f src-tauri/gen/android/app/src/main/res/drawable*/ic_launcher_*.xml
+          npx tauri android build --apk ${{ matrix.args }} --ci
+
+      - name: Aláírás
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -e
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          apk=$(find app/src-tauri/gen/android/app/build/outputs/apk -name '*-unsigned.apk' | head -1)
+          [ -n "$apk" ] || { echo "::error title=APK::nincs aláíratlan APK"; exit 1; }
+          ks="$RUNNER_TEMP/ks.jks"
+          trap 'rm -f "$ks"' EXIT
+          name=perecix-notes
+          if [ -n "$ANDROID_KEYSTORE" ]; then
+            echo "$ANDROID_KEYSTORE" | base64 -d > "$ks"
+            export KS_PASS="$ANDROID_KEYSTORE_PASSWORD"
+          else
+            echo "::warning title=Aláírás::nincs ANDROID_KEYSTORE, próbakulccsal aláírva"
+            export KS_PASS=probakulcs
+            name=perecix-notes-proba
+            keytool -genkeypair -keystore "$ks" -storepass "$KS_PASS" -keypass "$KS_PASS" -alias perecix-notes \
+              -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Perecix Notes"
+          fi
+          version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
+          mkdir -p out
+          "$bt/zipalign" -f -p 4 "$apk" aligned.apk
+          "$bt/apksigner" sign --ks "$ks" --ks-pass env:KS_PASS --ks-key-alias perecix-notes --out "out/$name-$version.apk" aligned.apk
+          "$bt/apksigner" verify "out/$name-$version.apk"
+          ls -la out
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Perecix-Notes-android-${{ matrix.name }}
+          path: out/*.apk
+          if-no-files-found: error
+
+  proba:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: Perecix-Notes-android-emulator
+          path: out
+
+      - name: Emulátor
+        env:
+          # A két program enélkül más mappában keresheti az emulátort.
+          ANDROID_AVD_HOME: ${{ runner.temp }}/avd
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          mkdir -p "$ANDROID_AVD_HOME"
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image="system-images;android-35;google_apis;x86_64"
+          (yes || true) | "$sdk/sdkmanager" --install emulator platform-tools "$image" > /dev/null
+          echo no | "$sdk/avdmanager" create avd -n proba -k "$image" -d pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd proba -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
+          emu=$!
+          for i in $(seq 100); do
+            [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2> /dev/null)" = 1 ] && exit 0
+            kill -0 $emu 2> /dev/null || break
+            sleep 3
+          done
+          echo "::error title=Emulátor::nem indult el"
+          tail -50 emulator.log
+          exit 1
+
+      - name: Használat, widgetek, értesítés
+        run: python3 .github/scripts/android-proba.py out/*.apk kepek
+
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: kepernyokepek-android
+          path: kepek

@@ -1,0 +1,197 @@
+//! Összefésülés a Drive-on lévő `postit.json`-nal (format 1). Cetlinként a frissebb módosítás nyer, a
+//! tartalom és a közös megjelenés külön. A törlésre 90 napig emlékszünk, hogy egy másik gép ne hozza vissza.
+//! A fájl neve és szerkezete a régi Post-it programé: a két program ugyanazokat a cetliket látja.
+
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use parking_lot::Mutex;
+use serde::Serialize;
+use serde_json::{json, Value};
+
+use crate::model::{Look, Note};
+use crate::{now, Store};
+
+pub const FILE_NAME: &str = "postit.json";
+pub const TOMBSTONE_SECS: f64 = 90.0 * 86400.0;
+
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Entry {
+    pub deleted: bool,
+    pub updated: f64,
+    pub text: String,
+    pub done: bool,
+    pub by: String,
+    pub look: Look,
+    pub look_updated: f64,
+}
+
+pub type Notes = BTreeMap<String, Entry>;
+
+impl Serialize for Entry {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        struct Out<'a> {
+            #[serde(skip_serializing_if = "is_false")]
+            deleted: bool,
+            updated: f64,
+            #[serde(skip_serializing_if = "Option::is_none", flatten)]
+            live: Option<Live<'a>>,
+        }
+        #[derive(Serialize)]
+        struct Live<'a> {
+            text: &'a str,
+            done: bool,
+            by: &'a str,
+            look: &'a Look,
+            look_updated: f64,
+        }
+        let live = (!self.deleted).then_some(Live { text: &self.text, done: self.done, by: &self.by, look: &self.look, look_updated: self.look_updated });
+        Out { deleted: self.deleted, updated: self.updated, live }.serialize(s)
+    }
+}
+
+impl Entry {
+    pub fn deleted(updated: f64) -> Self {
+        Self { deleted: true, updated, ..Self::default() }
+    }
+
+    pub fn of(n: &Note) -> Self {
+        Self { deleted: false, updated: n.updated, text: n.text.clone(), done: n.done, by: n.by.clone(), look: Look::of(n), look_updated: n.look_updated }
+    }
+
+    fn same_for_user(&self, o: &Entry) -> bool {
+        self.deleted == o.deleted && self.text == o.text && self.done == o.done && self.look.shared() == o.look.shared()
+    }
+}
+
+/// A letöltött fájl ellenőrzése: csak az érvényes bejegyzések maradnak.
+pub fn parse_doc(bytes: &[u8]) -> Notes {
+    let doc: Value = serde_json::from_slice(bytes).unwrap_or_default();
+    let mut out = Notes::new();
+    let Some(notes) = doc.get("notes").and_then(Value::as_object) else { return out };
+    for (id, e) in notes {
+        let valid_id = (1..=32).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+        let Some(o) = e.as_object().filter(|_| valid_id) else { continue };
+        let updated = match o.get("updated") {
+            None | Some(Value::Null) => 0.0,
+            Some(v) => match v.as_f64() {
+                Some(t) => t,
+                None => continue,
+            },
+        };
+        let entry = if o.get("deleted").and_then(Value::as_bool).unwrap_or(false) {
+            Entry::deleted(updated)
+        } else {
+            let text = |k: &str| o.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+            Entry {
+                deleted: false,
+                updated,
+                text: text("text"),
+                done: o.get("done").and_then(Value::as_bool).unwrap_or(false),
+                by: text("by"),
+                look: o.get("look").and_then(Value::as_object).map(Look::clean).unwrap_or_default(),
+                look_updated: o.get("look_updated").and_then(Value::as_f64).unwrap_or(0.0),
+            }
+        };
+        out.insert(id.clone(), entry);
+    }
+    out
+}
+
+pub fn build_doc(notes: &Notes, host: &str) -> Vec<u8> {
+    json!({ "format": 1, "notes": notes, "saved_at": now(), "saved_on": host }).to_string().into_bytes()
+}
+
+/// Visszaadja az új közös állapotot és a helyben átveendő bejegyzéseket. Egyenlőségnél a távoli nyer.
+pub fn merge(local: &Notes, remote: &Notes, now: f64) -> (Notes, Notes) {
+    let cutoff = now - TOMBSTONE_SECS;
+    let (mut out, mut to_local) = (Notes::new(), Notes::new());
+    let ids: std::collections::BTreeSet<&String> = local.keys().chain(remote.keys()).collect();
+    for id in ids {
+        let (mine, theirs) = (local.get(id), remote.get(id));
+        let win = match (mine, theirs) {
+            (Some(m), Some(t)) => {
+                let mut win = if m.updated > t.updated { m.clone() } else { t.clone() };
+                if !m.deleted && !t.deleted {
+                    let look = if m.look_updated > t.look_updated { m } else { t };
+                    win.look = look.look.clone();
+                    win.look_updated = look.look_updated;
+                }
+                win
+            }
+            (Some(e), None) | (None, Some(e)) => e.clone(),
+            (None, None) => continue,
+        };
+        if win.deleted && win.updated < cutoff {
+            continue;
+        }
+        if mine.is_none_or(|m| !m.same_for_user(&win)) {
+            to_local.insert(id.clone(), win.clone());
+        }
+        out.insert(id.clone(), win);
+    }
+    (out, to_local)
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RemoteFile {
+    pub id: String,
+    pub version: Option<String>,
+}
+
+/// A felhő műveletei; az appban a Google Drive, a tesztekben egy hamis.
+#[allow(async_fn_in_trait)]
+pub trait Drive {
+    type Error;
+    async fn list(&self) -> Result<Vec<RemoteFile>, Self::Error>;
+    async fn download(&self, id: &str) -> Result<Vec<u8>, Self::Error>;
+    /// Meglévő fájl felülírása, vagy `None` esetén új létrehozása.
+    async fn upload(&self, id: Option<&str>, body: Vec<u8>) -> Result<RemoteFile, Self::Error>;
+    async fn delete(&self, id: &str) -> Result<(), Self::Error>;
+}
+
+pub struct Outcome {
+    /// Változott-e bármi, itt vagy a felhőben.
+    pub changed: bool,
+    /// Ezeknek a cetliknek az ablakát frissíteni kell.
+    pub refresh: Vec<String>,
+}
+
+/// Egy szinkronlépés. `dirty`: van-e feltöltetlen helyi változás; hiba esetén a hívó állítja vissza.
+pub async fn sync_once<D: Drive>(drive: &D, store: &Mutex<Store>, dirty: &AtomicBool, host: &str) -> Result<Outcome, D::Error> {
+    let files = drive.list().await?;
+    let unchanged = files.len() == 1 && files[0].version.is_some() && files[0].version.as_deref() == store.lock().remote_version();
+    if unchanged && !dirty.load(Ordering::SeqCst) {
+        return Ok(Outcome { changed: false, refresh: Vec::new() });
+    }
+    dirty.store(false, Ordering::SeqCst);
+    // Ha két gép egyszerre hozta létre a fájlt, több is lehet: összefésüljük őket.
+    let mut remote = Notes::new();
+    for f in &files {
+        let doc = parse_doc(&drive.download(&f.id).await?);
+        remote = if remote.is_empty() { doc } else { merge(&doc, &remote, now()).0 };
+    }
+    let (out, refresh, took) = {
+        let mut st = store.lock();
+        let (out, to_local) = merge(&st.sync_view(), &remote, now());
+        let refresh = if to_local.is_empty() { Vec::new() } else { st.apply_remote(&to_local) };
+        st.prune_deleted(now() - TOMBSTONE_SECS);
+        (out, refresh, !to_local.is_empty())
+    };
+    let mut version = files.first().and_then(|f| f.version.clone());
+    let upload = out != remote || files.len() != 1;
+    if upload {
+        let up = drive.upload(files.first().map(|f| f.id.as_str()), build_doc(&out, host)).await?;
+        version = up.version;
+        for f in files.iter().filter(|f| f.id != up.id) {
+            let _ = drive.delete(&f.id).await;
+        }
+    }
+    store.lock().set_remote_version(version);
+    Ok(Outcome { changed: took || upload, refresh })
+}

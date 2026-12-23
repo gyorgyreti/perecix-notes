@@ -1,0 +1,19 @@
+[
+  {
+    "text": "Béla cetlije",
+    "color": "#fff799",
+    "x": 5,
+    "y": 5,
+    "w": 260,
+    "h": 240,
+    "rotation": -3.9,
+    "opacity": 1.0,
+    "topmost": true,
+    "visible": true,
+    "done": false,
+    "font_size": 12,
+    "id": "fee3864f",
+    "updated": 1797985057.716,
+    "by": "bela@example.com"
+  }
+]

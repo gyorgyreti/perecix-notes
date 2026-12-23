@@ -1,0 +1,152 @@
+package hu.perecix.notes.mobile
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.util.Log
+import android.widget.RemoteViews
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+
+/** Minden hely, ahol az appon kívül cetli látszik: a widgetek és az „Elöl tartom” értesítések. */
+internal object Surfaces {
+    private const val CHANNEL = "front"
+    private const val TAG = "note"
+    const val ROUTE = "route"
+
+    fun refresh(ctx: Context) {
+        val state = State.read(ctx)
+        NoteWidget.update(ctx, state)
+        ListWidget.update(ctx, state)
+        notifications(ctx, state)
+        SyncWorker.schedule(ctx, state.signedIn && (hasWidgets(ctx) || state.notes.any { it.pinned }))
+    }
+
+    private fun hasWidgets(ctx: Context): Boolean {
+        val m = AppWidgetManager.getInstance(ctx)
+        return listOf(NoteWidget::class.java, ListWidget::class.java).any { m.getAppWidgetIds(ComponentName(ctx, it)).isNotEmpty() }
+    }
+
+    /** Az app megnyitása egy képernyőn: `note/<azonosító>`, `new` vagy üres (tábla). */
+    fun openIntent(ctx: Context, route: String): Intent =
+        (ctx.packageManager.getLaunchIntentForPackage(ctx.packageName) ?: Intent())
+            .setData(Uri.parse("perecix-notes:$route")) // enélkül a különböző cetlik indítása ugyanaz lenne
+            .putExtra(ROUTE, route)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+
+    fun open(ctx: Context, route: String): PendingIntent =
+        PendingIntent.getActivity(ctx, 0, openIntent(ctx, route), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+    private fun notifications(ctx: Context, state: State) {
+        val nm = NotificationManagerCompat.from(ctx)
+        val pinned = state.notes.filter { it.pinned }
+        val system = ctx.getSystemService(NotificationManager::class.java)
+        for (n in system.activeNotifications) {
+            if (n.tag == TAG && pinned.none { it.id.hashCode() == n.id }) nm.cancel(TAG, n.id)
+        }
+        if (pinned.isEmpty() || !nm.areNotificationsEnabled()) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            system.createNotificationChannel(NotificationChannel(CHANNEL, state.text("kept"), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+        }
+        val paper = Paper(ctx, state)
+        val width = (ctx.resources.displayMetrics.widthPixels / ctx.resources.displayMetrics.density).toInt().coerceIn(200, 420) - 70
+        for (n in pinned) {
+            val small = RemoteViews(ctx.packageName, R.layout.pinned).apply { setImageViewBitmap(R.id.paper, paper.row(state.label(n).replace('\n', ' '), n.color, width, 44, 0, 20f)) }
+            val big = RemoteViews(ctx.packageName, R.layout.pinned).apply { setImageViewBitmap(R.id.paper, paper.row(state.label(n), n.color, width, 116, 0, 24f)) }
+            for (v in listOf(small, big)) v.setContentDescription(R.id.paper, state.label(n))
+            val b = NotificationCompat.Builder(ctx, CHANNEL)
+                .setSmallIcon(R.drawable.ic_mark)
+                .setColor(0xFF4E7364.toInt())
+                .setSubText(state.text("kept"))
+                .setContentText(state.label(n))
+                .setCustomContentView(small)
+                .setCustomBigContentView(big)
+                .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC) // kérésre van kint, ezért a zárolt képernyőn is olvasható
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setSilent(true)
+                .setShowWhen(false)
+                .setGroup(n.id) // több kitűzött cetli ne csússzon össze egy sorba
+                .setContentIntent(open(ctx, "note/${n.id}"))
+                .setDeleteIntent(ActionReceiver.intent(ctx, ActionReceiver.UNPIN, n.id))
+                .addAction(R.drawable.ic_tick, state.text("done"), ActionReceiver.intent(ctx, ActionReceiver.FINISH, n.id))
+                .addAction(0, state.text("take_down"), ActionReceiver.intent(ctx, ActionReceiver.UNPIN, n.id))
+            try {
+                nm.notify(TAG, n.id.hashCode(), b.build())
+            } catch (e: SecurityException) {
+                Log.w("PerecixNotes", "nincs értesítési engedély", e)
+            }
+        }
+    }
+}
+
+/** Egy munka a főszálon kívül, amíg a rendszer életben tartja a fogadót (legfeljebb kb. 10 másodperc). */
+internal fun BroadcastReceiver.offMain(work: () -> Unit) {
+    val pending = goAsync()
+    Thread {
+        try {
+            work()
+        } catch (e: Throwable) {
+            Log.e("PerecixNotes", "háttérmunka", e)
+        } finally {
+            pending.finish()
+        }
+    }.start()
+}
+
+/** A ✓ a widgeten, a „Kész” és a „Leveszem” az értesítésen. */
+class ActionReceiver : BroadcastReceiver() {
+    override fun onReceive(ctx: Context, intent: Intent) {
+        val id = intent.getStringExtra("id") ?: return
+        if (intent.action == PLACED) {
+            val widget = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0)
+            if (widget != 0) NoteWidget.choose(ctx, widget, id)
+            return offMain { Surfaces.refresh(ctx) }
+        }
+        offMain { act(ctx, intent.action, id) }
+    }
+
+    companion object {
+        const val FINISH = "hu.perecix.notes.FINISH"
+        const val UNPIN = "hu.perecix.notes.UNPIN"
+
+        private const val PLACED = "hu.perecix.notes.PLACED"
+
+        internal fun act(ctx: Context, action: String?, id: String) {
+            val core = Core.ready(ctx)
+            when (action) {
+                FINISH -> core.finish(id)
+                UNPIN -> core.unpin(id)
+                else -> return
+            }
+            Surfaces.refresh(ctx)
+            if (action == FINISH) SyncWorker.soon(ctx)
+        }
+
+        /** Az appból kitett widget helye megvan: a rendszer ehhez írja hozzá a widget számát, ezért módosítható. */
+        internal fun placed(ctx: Context, note: String): PendingIntent {
+            val i = Intent(ctx, ActionReceiver::class.java).setAction(PLACED).setData(Uri.parse("perecix-notes:$note")).putExtra("id", note)
+            return PendingIntent.getBroadcast(ctx, 0, i, PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+        }
+
+        internal fun intent(ctx: Context, action: String, id: String): PendingIntent {
+            val i = Intent(ctx, ActionReceiver::class.java).setAction(action).setData(Uri.parse("perecix-notes:$id")).putExtra("id", id)
+            return PendingIntent.getBroadcast(ctx, 0, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        }
+    }
+}
+
+/** Újraindítás és frissítés után az elöl tartott cetlik értesítéseit újra ki kell tenni. */
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(ctx: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) offMain { Surfaces.refresh(ctx) }
+    }
+}

@@ -1,0 +1,487 @@
+//! Az ablakok: cetlinként egy, és a főablak. A cetliablakokat egyetlen szál kezeli, sorban, így a gyors
+//! egymás utáni változások nem futnak össze.
+
+use std::collections::HashMap;
+use std::sync::atomic::Ordering;
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::time::{Duration, Instant};
+
+use notes_core::geometry::{self, Rect, Screen};
+use notes_core::resume::ResumeDetector;
+use notes_core::{now, Look, Note, Patch};
+use parking_lot::Mutex;
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+
+use crate::native;
+use crate::state::{self, AppState};
+
+pub const MAIN: &str = "main";
+/// Átkattintható módban ekkora körben lesz átlátszó a cetli az egér körül.
+const HOLE_RADIUS: f64 = 400.0;
+
+pub enum Job {
+    /// Egy cetli ablakának létrehozása, frissítése vagy bezárása a tárolt állapot szerint.
+    Refresh(String),
+    RefreshAll,
+    /// A cetli felülete betöltődött, meg lehet mutatni.
+    Ready(String),
+    /// Előtérbe hozás, és a szerkesztés megkezdése.
+    Edit(String),
+}
+
+struct Win {
+    /// A cetli az ablaka jelenlegi helyével és méretével (szöveg nélkül).
+    geom: Note,
+    ready: bool,
+    shown: bool,
+    topmost: Option<bool>,
+    through: bool,
+    hole: bool,
+    edit: bool,
+    drag: Option<Instant>,
+    /// Átméretezés vagy forgatás közben a kiinduló állapot.
+    start: Option<Note>,
+}
+
+pub struct Windows {
+    tx: Sender<Job>,
+    map: Mutex<HashMap<String, Win>>,
+    screens: Mutex<Vec<Screen>>,
+}
+
+#[derive(Clone, Serialize)]
+struct Hole {
+    x: f64,
+    y: f64,
+    r: f64,
+}
+
+fn label(id: &str) -> String {
+    format!("note-{id}")
+}
+
+pub fn window(app: &AppHandle, id: &str) -> Option<WebviewWindow> {
+    app.get_webview_window(&label(id))
+}
+
+impl Windows {
+    pub fn new() -> (Self, Receiver<Job>) {
+        let (tx, rx) = channel();
+        (Self { tx, map: Mutex::default(), screens: Mutex::default() }, rx)
+    }
+
+    pub fn send(&self, job: Job) {
+        let _ = self.tx.send(job);
+    }
+
+    pub fn screens(&self, app: &AppHandle) -> Vec<Screen> {
+        let cached = self.screens.lock().clone();
+        if !cached.is_empty() {
+            return cached;
+        }
+        let s = native::screens(app);
+        *self.screens.lock() = s.clone();
+        s
+    }
+}
+
+pub fn spawn(app: AppHandle, rx: Receiver<Job>) {
+    let a = app.clone();
+    std::thread::spawn(move || {
+        for job in rx {
+            match job {
+                Job::Refresh(id) => refresh(&a, &id),
+                Job::RefreshAll => {
+                    let st = a.state::<AppState>();
+                    let mut ids = st.store.lock().ids();
+                    ids.extend(st.windows.map.lock().keys().filter(|k| !ids.contains(k)).cloned().collect::<Vec<_>>());
+                    ids.iter().for_each(|id| refresh(&a, id));
+                }
+                Job::Ready(id) => {
+                    if let Some(w) = a.state::<AppState>().windows.map.lock().get_mut(&id) {
+                        w.ready = true;
+                    }
+                    refresh(&a, &id);
+                }
+                Job::Edit(id) => {
+                    if let Some(w) = a.state::<AppState>().windows.map.lock().get_mut(&id) {
+                        w.edit = true;
+                    }
+                    refresh(&a, &id);
+                }
+            }
+        }
+    });
+    let a = app.clone();
+    std::thread::spawn(move || watch_mouse(&a));
+    std::thread::spawn(move || watch_session(&app));
+}
+
+fn place(app: &AppHandle, w: &WebviewWindow, n: &Note) {
+    let st = app.state::<AppState>();
+    let screens = st.windows.screens(app);
+    let (cx, cy) = geometry::center(n);
+    if let Some(s) = geometry::screen_at(&screens, cx, cy) {
+        native::set_bounds(w, geometry::window_rect(n), s);
+    }
+}
+
+fn same_place(a: &Note, b: &Note) -> bool {
+    (a.x, a.y, a.w, a.h, a.rotation) == (b.x, b.y, b.w, b.h, b.rotation)
+}
+
+fn refresh(app: &AppHandle, id: &str) {
+    let st = app.state::<AppState>();
+    let note = st.store.lock().get(id).filter(|n| n.visible).cloned();
+    let Some(mut note) = note else {
+        st.windows.map.lock().remove(id);
+        if let Some(w) = window(app, id) {
+            let _ = w.destroy();
+        }
+        return;
+    };
+    let hidden = st.hidden_all.load(Ordering::SeqCst);
+
+    // Egy most bezárt ablak neve még foglalt lehet: megvárjuk, amíg eltűnik.
+    for _ in 0..40 {
+        if window(app, id).is_none() || st.windows.map.lock().contains_key(id) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+
+    if note.x.is_none() || note.y.is_none() || window(app, id).is_none() {
+        // Új vagy újra megjelenő cetli: ha nincs helye, vagy nem látszana, kap egyet a fő képernyőn.
+        let screens = st.windows.screens(app);
+        if let Some(main) = screens.first() {
+            let index = st.store.lock().ids().iter().position(|i| i == id).unwrap_or(0);
+            let area = main.logical_work();
+            let pos = if note.x.is_none() || note.y.is_none() {
+                Some(geometry::first_place(area, note.w, index))
+            } else if !geometry::reachable(&note, &screens) {
+                Some(geometry::centered(area, &note, index))
+            } else {
+                None
+            };
+            if let Some((x, y)) = pos {
+                (note.x, note.y) = (Some(x), Some(y));
+                st.store.lock().update(id, &Patch::position(x, y));
+            }
+        }
+    }
+
+    let w = match window(app, id) {
+        Some(w) => w,
+        None => {
+            if hidden {
+                return; // majd ha a cetlik visszajönnek
+            }
+            let Some(w) = create(app, &note) else { return };
+            native::prepare(&w);
+            place(app, &w, &note);
+            let geom = Note { text: String::new(), ..note.clone() };
+            let mut map = st.windows.map.lock();
+            let edit = map.remove(id).is_some_and(|w| w.edit);
+            map.insert(id.into(), Win { geom, ready: false, shown: false, topmost: None, through: false, hole: false, edit, drag: None, start: None });
+            return; // a felület betöltése után (Ready) jelenik meg
+        }
+    };
+
+    let (moved, topmost, show, hide, edit) = {
+        let mut map = st.windows.map.lock();
+        let Some(s) = map.get_mut(id) else { return };
+        // Húzás és átméretezés közben az ablak helye a felhasználóé.
+        let moved = s.drag.is_none() && s.start.is_none() && !same_place(&s.geom, &note);
+        if moved {
+            s.geom = Note { text: String::new(), ..note.clone() };
+        }
+        let visible = s.ready && !hidden;
+        let topmost = (visible && s.topmost != Some(note.topmost)).then_some(note.topmost);
+        if topmost.is_some() {
+            s.topmost = topmost;
+        }
+        let (show, hide) = (visible && !s.shown, !visible && s.shown);
+        s.shown = visible;
+        (moved, topmost, show, hide, visible && std::mem::take(&mut s.edit))
+    };
+    let _ = w.emit_to(w.label(), "note", &note);
+    if moved {
+        place(app, &w, &note);
+    }
+    if show {
+        native::show(&w);
+    }
+    if hide {
+        native::hide(&w);
+    }
+    if let Some(on) = topmost {
+        native::set_topmost(&w, on);
+    }
+    if edit {
+        native::focus(&w);
+        let _ = w.emit_to(w.label(), "edit", ());
+    }
+}
+
+fn create(app: &AppHandle, n: &Note) -> Option<WebviewWindow> {
+    let r = geometry::window_rect(n);
+    let built = WebviewWindowBuilder::new(app, label(&n.id), WebviewUrl::App(format!("index.html#note/{}", n.id).into()))
+        .title("Perecix Notes")
+        .inner_size(r.w, r.h)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .resizable(false)
+        .maximizable(false)
+        .minimizable(false)
+        .skip_taskbar(true)
+        .accept_first_mouse(true)
+        .visible_on_all_workspaces(true)
+        .focused(false)
+        .visible(false)
+        .build();
+    match built {
+        Ok(w) => {
+            let (a, id) = (app.clone(), n.id.clone());
+            w.on_window_event(move |ev| match ev {
+                // Alt+F4 a cetlin: elrejtés, a vezérlőből visszahozható.
+                WindowEvent::CloseRequested { api, .. } => {
+                    api.prevent_close();
+                    state::update_note(&a, &id, &Patch { visible: Some(false), ..Patch::default() });
+                }
+                WindowEvent::Moved(_) => {
+                    if let Some(d) = a.state::<AppState>().windows.map.lock().get_mut(&id).and_then(|w| w.drag.as_mut()) {
+                        *d = Instant::now();
+                    }
+                }
+                _ => {}
+            });
+            Some(w)
+        }
+        Err(e) => {
+            eprintln!("a cetli ablaka nem jött létre: {e}");
+            None
+        }
+    }
+}
+
+// --- mozgatás, átméretezés, forgatás ---
+
+pub fn start_drag(app: &AppHandle, id: &str) {
+    let Some(w) = window(app, id) else { return };
+    if let Some(s) = app.state::<AppState>().windows.map.lock().get_mut(id) {
+        s.drag = Some(Instant::now());
+    }
+    let _ = w.start_dragging();
+}
+
+/// A húzás vége: az ablak tényleges helyéből a cetli új helye.
+fn end_drag(app: &AppHandle, id: &str) {
+    let st = app.state::<AppState>();
+    let Some(w) = window(app, id) else { return };
+    let (Ok(p), Ok(size)) = (w.outer_position(), w.outer_size()) else { return };
+    let (cx, cy) = (p.x as f64 + size.width as f64 / 2.0, p.y as f64 + size.height as f64 / 2.0);
+    let screens = native::screens(app);
+    let Some(s) = screens.iter().find(|s| s.full.contains(cx, cy)).or(screens.first()) else { return };
+    let (lx, ly) = s.to_logical(cx, cy);
+    *st.windows.screens.lock() = screens;
+    let pos = {
+        let mut map = st.windows.map.lock();
+        let Some(win) = map.get_mut(id) else { return };
+        win.drag = None;
+        let pos = ((lx - win.geom.w as f64 / 2.0).round() as i32, (ly - win.geom.h as f64 / 2.0).round() as i32);
+        (win.geom.x, win.geom.y) = (Some(pos.0), Some(pos.1));
+        pos
+    };
+    state::update_note(app, id, &Patch::position(pos.0, pos.1));
+}
+
+/// Átméretezés és forgatás közben az ablak követi a papírt; a végén (`commit`) mentődik.
+pub fn layout(app: &AppHandle, id: &str, w: i32, h: i32, rotation: f64, commit: bool) {
+    let st = app.state::<AppState>();
+    let look = Patch::clean(&serde_json::json!({ "w": w, "h": h, "rotation": rotation })).look;
+    let geom = {
+        let mut map = st.windows.map.lock();
+        let Some(s) = map.get_mut(id) else { return };
+        let start = s.start.get_or_insert_with(|| s.geom.clone()).clone();
+        let (nw, nh) = (look.w.unwrap_or(start.w), look.h.unwrap_or(start.h));
+        let mut g = start.clone();
+        if (nw, nh) != (start.w, start.h) {
+            let (x, y) = geometry::resize_keep_corner(&start, nw, nh);
+            (g.x, g.y, g.w, g.h) = (Some(x), Some(y), nw, nh);
+        }
+        g.rotation = look.rotation.unwrap_or(start.rotation);
+        s.geom = g.clone();
+        if commit {
+            s.start = None;
+        }
+        g
+    };
+    if let Some(win) = window(app, id) {
+        place(app, &win, &geom);
+    }
+    if commit {
+        state::update_note(app, id, &Patch { look: Look { x: geom.x, y: geom.y, ..look }, ..Patch::default() });
+    }
+}
+
+pub fn reset_position(app: &AppHandle, id: &str) {
+    let st = app.state::<AppState>();
+    let Some(main) = st.windows.screens(app).first().copied() else { return };
+    let patch = {
+        let s = st.store.lock();
+        let Some(n) = s.get(id) else { return };
+        let index = s.ids().iter().position(|i| i == id).unwrap_or(0);
+        let (x, y) = geometry::centered(main.logical_work(), n, index);
+        Patch { visible: Some(true), done: Some(false), ..Patch::position(x, y) }
+    };
+    state::update_note(app, id, &patch);
+}
+
+// --- új cetlik ---
+
+/// Új cetli az egér mellett, rögtön írható.
+pub fn new_at_cursor(app: &AppHandle) {
+    state::set_hidden_all(app, false);
+    let st = app.state::<AppState>();
+    let screens = st.windows.screens(app);
+    let mut patch = Patch::default();
+    if let Some((x, y)) = native::cursor_logical(app, &screens) {
+        if let Some(s) = geometry::screen_at(&screens, x, y) {
+            let n = Note::default();
+            let (x, y) = geometry::clamp_into(s.logical_work(), x + 16.0, y - n.h as f64 / 3.0, n.w, n.h, 10.0);
+            patch = Patch::position(x, y);
+        }
+    }
+    let n = state::create_note(app, &patch);
+    st.windows.send(Job::Edit(n.id));
+}
+
+/// Új cetli egy meglévő mellé, ugyanolyan megjelenéssel.
+pub fn new_near(app: &AppHandle, id: &str) {
+    let st = app.state::<AppState>();
+    let Some(n) = st.store.lock().get(id).cloned() else { return };
+    let screens = st.windows.screens(app);
+    let (cx, cy) = geometry::center(&n);
+    let area = geometry::screen_at(&screens, cx, cy).map(|s| s.logical_work()).unwrap_or(Rect::new(0.0, 0.0, 1280.0, 720.0));
+    let (x, y) = geometry::clamp_into(area, n.x.unwrap_or(0) as f64 + 40.0, n.y.unwrap_or(0) as f64 + 40.0, n.w, n.h, 0.0);
+    let look = Look { x: Some(x), y: Some(y), rotation: None, ..Look::of(&n) };
+    let new = state::create_note(app, &Patch { look, ..Patch::default() });
+    st.windows.send(Job::Edit(new.id));
+}
+
+// --- figyelők ---
+
+/// A „mindig felül” helyreállítása, ha a rendszer vagy egy másik program közben elvette.
+fn keep_topmost(app: &AppHandle) {
+    let want: Vec<_> = app.state::<AppState>().windows.map.lock().iter().filter(|(_, w)| w.shown).filter_map(|(id, w)| Some((id.clone(), w.topmost?))).collect();
+    for (id, on) in want {
+        if let Some(w) = window(app, &id) {
+            if native::is_topmost(&w).is_some_and(|now| now != on) {
+                native::set_topmost(&w, on);
+            }
+        }
+    }
+}
+
+/// Az egér követése: a papíron kívül (árnyék, üres sarkok) és átkattintható módban a kattintás az alatta lévő
+/// ablaké; átkattintható módban az egér körül a cetli átlátszó.
+fn watch_mouse(app: &AppHandle) {
+    let st = app.state::<AppState>();
+    let mut screens_at = Instant::now();
+    loop {
+        std::thread::sleep(Duration::from_millis(30));
+        if screens_at.elapsed() > Duration::from_secs(3) {
+            screens_at = Instant::now();
+            let s = native::screens(app);
+            if !s.is_empty() {
+                *st.windows.screens.lock() = s;
+            }
+            keep_topmost(app);
+        }
+        if st.windows.map.lock().is_empty() {
+            continue;
+        }
+        let screens = st.windows.screens(app);
+        let Some((x, y)) = native::cursor_logical(app, &screens) else { continue };
+        let down = native::mouse_down();
+        let clickthrough = st.settings.lock().clickthrough;
+        let (mut dropped, mut through, mut holes) = (Vec::new(), Vec::new(), Vec::new());
+        for (id, w) in st.windows.map.lock().iter_mut() {
+            if let Some(last) = w.drag {
+                // Ahol a rendszer nem mondja meg a gomb állását, a mozgás megállása jelzi a végét.
+                if !down.unwrap_or(last.elapsed() < Duration::from_millis(400)) {
+                    dropped.push(id.clone());
+                }
+                continue;
+            }
+            if !w.shown {
+                continue;
+            }
+            let want = clickthrough || !geometry::hit(&w.geom, x, y);
+            if want != w.through && (clickthrough || w.start.is_none() && down != Some(true)) {
+                w.through = want;
+                through.push((id.clone(), want));
+            }
+            let r = geometry::window_rect(&w.geom);
+            let near = clickthrough && x > r.x - HOLE_RADIUS && x < r.right() + HOLE_RADIUS && y > r.y - HOLE_RADIUS && y < r.bottom() + HOLE_RADIUS;
+            if near || w.hole {
+                w.hole = near;
+                holes.push((id.clone(), near.then_some(Hole { x: x - r.x, y: y - r.y, r: HOLE_RADIUS })));
+            }
+        }
+        dropped.iter().for_each(|id| end_drag(app, id));
+        for (id, on) in through {
+            if let Some(w) = window(app, &id) {
+                native::set_through(&w, on);
+            }
+        }
+        for (id, hole) in holes {
+            let l = label(&id);
+            let _ = app.emit_to(l.as_str(), "hole", hole);
+        }
+    }
+}
+
+/// Feloldáskor és ébredéskor visszajönnek az elrejtett cetlik, és azonnal szinkronizál.
+fn watch_session(app: &AppHandle) {
+    let mut d = ResumeDetector::new(now(), native::screen_locked());
+    loop {
+        std::thread::sleep(Duration::from_secs(3));
+        if d.step(now(), native::screen_locked()) {
+            state::set_hidden_all(app, false);
+            app.state::<AppState>().sync.kick();
+        }
+    }
+}
+
+// --- főablak ---
+
+pub fn open_main(app: &AppHandle, route: &str) {
+    if let Some(w) = app.get_webview_window(MAIN) {
+        let _ = w.unminimize();
+        let _ = w.show();
+        to_front(&w);
+        if !route.is_empty() {
+            let _ = w.emit_to(MAIN, "navigate", route);
+        }
+        return;
+    }
+    let (app, url) = (app.clone(), format!("index.html#main/{route}"));
+    // Külön szálon: Windowson az ablak létrehozása eseménykezelőből elakadhat.
+    std::thread::spawn(move || {
+        let built = WebviewWindowBuilder::new(&app, MAIN, WebviewUrl::App(url.into())).title("Perecix Notes").inner_size(1080.0, 720.0).min_inner_size(720.0, 480.0).center().build();
+        if let Ok(w) = built {
+            to_front(&w);
+        }
+    });
+}
+
+fn to_front(w: &WebviewWindow) {
+    let _ = w.set_focus();
+    // A macOS nem mindig engedi előre a programot (például amíg egy másikban jelszómezőbe írnak): az ablak akkor is
+    // legyen legfelül.
+    #[cfg(target_os = "macos")]
+    native::show(w);
+}

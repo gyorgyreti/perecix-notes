@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="widget_note">Egy cetli</string>
+  <string name="widget_note_description">Egy kiválasztott cetli a kezdőképernyőn, pipával.</string>
+  <string name="widget_list">Az összes cetli</string>
+  <string name="widget_list_description">Az el nem végzett cetlik listában, új cetli gombbal.</string>
+</resources>

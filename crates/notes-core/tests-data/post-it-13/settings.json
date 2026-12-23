@@ -1,0 +1,7 @@
+{
+  "clickthrough": false,
+  "tooltips": false,
+  "hotkey_new": "win+alt+n",
+  "hotkey_toggle": "win+shift+h",
+  "hotkey_clickthrough": "win+shift+k"
+}

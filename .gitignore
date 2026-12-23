@@ -1,0 +1,12 @@
+# Építés
+/target
+node_modules/
+app/dist/
+app/src-tauri/gen/
+
+# Személyes adatok és kulcsok: nem kerülnek a tárolóba
+google_client.json
+google_token.json
+*.key
+
+.DS_Store

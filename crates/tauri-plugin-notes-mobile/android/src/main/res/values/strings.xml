@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="widget_note">One note</string>
+  <string name="widget_note_description">A note of your choice on your home screen, with a tick.</string>
+  <string name="widget_list">All notes</string>
+  <string name="widget_list_description">Your open notes in a list, with a button for a new one.</string>
+</resources>

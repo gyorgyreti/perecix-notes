@@ -1,0 +1,93 @@
+# Kiadás: aláírt Windows- és macOS-telepítő és androidos APK készül, és GitHub-kiadásként jelenik meg a latest.json-nal együtt.
+# A programba épített frissítő innen tölti le az újabb verziót (aláírás-ellenőrzéssel). A verziószám az
+# app/src-tauri/tauri.conf.json-ban van.
+name: Kiadás
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      platform:
+        # Ha az egyik géptípusra várni kell, a másik kiadható előbb; a hiányzó később ugyanahhoz a
+        # kiadáshoz és latest.json-hoz adódik hozzá.
+        description: Melyik asztali rendszerre
+        type: choice
+        options: [mind, windows-latest, macos-15-intel]
+        default: mind
+
+permissions:
+  contents: write
+
+# A macOS-változat inteles gépen épül mindkét géptípusra: az Apple Silicon-os gépekre gyakran órákat kell várni.
+jobs:
+  release:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON((inputs.platform || 'mind') == 'mind' && '["windows-latest","macos-15-intel"]' || format('["{0}"]', inputs.platform)) }}
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-15-intel' && 'aarch64-apple-darwin' || '' }}
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: A mag tesztjei
+        run: cargo test -p notes-core
+
+      - name: Felület csomagjai
+        working-directory: app
+        run: npm ci
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: app
+          tagName: v__VERSION__
+          releaseName: Perecix Notes __VERSION__
+          releaseBody: "Telepítés: Windowson a *_x64-setup.exe, macOS-en a *.dmg (Apple Siliconra és Intelre is). A régi Post-it program cetlijeit az első indításkor magától átveszi. A már telepített program magától felajánlja a frissítést.\n\nInstall: *_x64-setup.exe on Windows, *.dmg on macOS (Apple Silicon and Intel). Notes from the old Post-it program come over by themselves at the first start. An installed copy offers the update by itself."
+          releaseDraft: false
+          prerelease: false
+          args: ${{ matrix.platform == 'macos-15-intel' && '--target universal-apple-darwin --bundles app,dmg' || '--bundles nsis' }}
+
+  # Az APK csak a végleges kulccsal aláírva kerül a kiadásba: a próbakulcsosra nem lehetne frissítést telepíteni.
+  android:
+    needs: release
+    if: ${{ !cancelled() && inputs.platform != 'macos-15-intel' }}
+    uses: ./.github/workflows/android.yml
+    secrets: inherit
+
+  android-feltoltes:
+    needs: android
+    if: ${{ !cancelled() && needs.android.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: Perecix-Notes-android-telefon
+          path: out
+      - name: Feltöltés a kiadáshoz
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
+          if [ ! -f "out/perecix-notes-$version.apk" ]; then
+            echo "::warning title=Android::nincs ANDROID_KEYSTORE, ezért az APK kimaradt a kiadásból"
+            exit 0
+          fi
+          gh release upload "v$version" "out/perecix-notes-$version.apk" --clobber --repo "$GITHUB_REPOSITORY"

@@ -1,0 +1,56 @@
+[package]
+name = "perecix-notes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Perecix Notes: cetlik a képernyőn, minden ablak felett, és a telefonon"
+
+[lib]
+name = "perecix_notes_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+notes-core = { path = "../../crates/notes-core" }
+tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tokio = { version = "1", features = ["sync", "time", "net", "io-util", "macros", "rt"] }
+sha2 = "0.10"
+base64 = "0.22"
+rand = "0.8"
+url = "2"
+parking_lot = "0.12"
+sys-locale = "0.3"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-global-shortcut = "2"
+keyring = { version = "3", features = ["apple-native", "windows-native", "linux-native"] }
+gethostname = "1"
+
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+tauri-plugin-notes-mobile = { path = "../../crates/tauri-plugin-notes-mobile" }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+
+[target.'cfg(not(any(windows, target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-autostart = "2"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_StationsAndDesktops", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+objc2 = "0.6"
+
+# Linuxon a program csak fejlesztéshez fut.
+[target.'cfg(target_os = "linux")'.dependencies]
+x11-dl = "2"
