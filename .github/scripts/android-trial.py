@@ -141,13 +141,26 @@ def wait(what, condition, seconds=20):
     raise AssertionError(what)
 
 
+def on_board():
+    return any(n.get("text") == "Settings" or n.get("content-desc") == "Settings" for n in nodes())
+
+
 def back_to_board():
-    """The first BACK closes the keyboard, the second one the note. Two at once may close the app instead."""
-    for _ in range(3):
+    """The first BACK closes the keyboard, the second one the note. One more would leave the app, so a busy phone gets
+    the time to show the board before BACK is pressed again."""
+    if "mInputShown=true" in sh("dumpsys input_method"):
         sh("input keyevent BACK")
+        wait("the keyboard closed", lambda: "mInputShown=true" not in sh("dumpsys input_method"))
         settle()
-        if any(n.get("text") == "Settings" or n.get("content-desc") == "Settings" for n in nodes(1000)):
+    for _ in range(2):
+        if on_board():
             return
+        sh("input keyevent BACK")
+        end = time.time() + 10
+        while time.time() < end:
+            if on_board():
+                return
+            time.sleep(0.3)
     shot("no-board")
     raise AssertionError("BACK does not lead to the board")
 
