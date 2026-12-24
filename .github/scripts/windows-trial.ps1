@@ -1,6 +1,6 @@
 # Trial on a clean Windows: Perecix Notes is installed next to a running old Post-it that starts with the computer,
 # takes over the notes, then we try the notes with a real mouse and keyboard, and finally uninstall it.
-param([string]$Setup, [string]$Old, [string]$Shots)
+param([string]$Setup, [string]$Shots)
 $ErrorActionPreference = "Stop"
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -51,7 +51,7 @@ $fixture = "crates\notes-core\tests-data\post-it-13"
 # --- the old program is running, and it starts with the computer ---
 $oldDir = Join-Path $env:TEMP "postit"
 New-Item -ItemType Directory -Force $oldDir | Out-Null
-Copy-Item "$Old\postit_server.py", "$Old\index.html" $oldDir
+Copy-Item (Join-Path $PSScriptRoot "old-postit.py") "$oldDir\postit_server.py"  # a stand-in with the old program's API
 Copy-Item "$fixture\notes*.json", "$fixture\sync*.json", "$fixture\settings.json" $oldDir
 $pyw = (Get-Command pythonw.exe).Source
 if (-not (Test-Path $run)) { New-Item $run | Out-Null }

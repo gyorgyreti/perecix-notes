@@ -62,12 +62,7 @@ jobs:
           path: target/release/bundle/nsis/*-setup.exe
           if-no-files-found: error
 
-      # The old program's last version, run from source, the way many people used it.
-      - uses: actions/checkout@v5
-        with:
-          ref: 0af026206b325ee07115fd5a73caf79fcfc198fa
-          path: old
-
+      # For the old program's stand-in (.github/scripts/old-postit.py), run from source, the way many people used it.
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -75,8 +70,7 @@ jobs:
       - name: Moving over from the old Post-it program, use, uninstall
         timeout-minutes: 8
         run: |
-          pip install --quiet PySide6-Essentials
-          .github/scripts/windows-trial.ps1 -Setup (Get-ChildItem target\release\bundle\nsis\*-setup.exe | Select-Object -First 1).FullName -Old old -Shots screenshots
+          .github/scripts/windows-trial.ps1 -Setup (Get-ChildItem target\release\bundle\nsis\*-setup.exe | Select-Object -First 1).FullName -Shots screenshots
 
       - uses: actions/upload-artifact@v4
         if: always()
