@@ -1,4 +1,4 @@
-/* A telefonos képernyők közös elemei. A betűfájl a widgetekével közös. */
+/* Elements shared by the phone screens. The font file is shared with the widgets. */
 @font-face {
   font-family: 'Patrick Hand';
   src: url('../../../crates/tauri-plugin-notes-mobile/android/src/main/res/font/patrick_hand.ttf') format('truetype');

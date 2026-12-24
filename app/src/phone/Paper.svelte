@@ -2,7 +2,7 @@
   import type { Snippet } from 'svelte';
   import { mix, paperColor } from './paper';
 
-  // Egy cetli papírja: fejléc, felhajtott sarok, árnyék. A magassága a tartalmához igazodik.
+  // A note's paper: header, folded corner, shadow. Its height follows its content.
   let { color, strip = 30, children }: { color: string; strip?: number; children: Snippet } = $props();
   const K = 22;
   let w = $state(0);

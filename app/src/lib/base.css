@@ -1,4 +1,4 @@
-/* A Perecix közös színei (perecix tároló, README) és az alapelemek. */
+/* Perecix's shared colours (perecix repository, README) and the basic elements. */
 :root {
   --bg: #f7f7f6;
   --surface: #ffffff;
@@ -10,7 +10,7 @@
   --faint: #696964;
   --accent: #4e7364;
   --accent-hover: #436557;
-  /* Vonal, keret, fókusz: sötét témában világosabb, mint a gomb, hogy látsszon. */
+  /* Line, border, focus: lighter than the button in the dark theme, to be visible. */
   --accent-line: #4e7364;
   --logo-dot: #1fa971;
   --on-accent: #ffffff;
@@ -163,7 +163,7 @@ button {
   background: var(--surface);
   min-width: 0;
 }
-/* Saját nyíllal, mert a rendszer legördülője nem minden webnézetben követi a sötét témát. */
+/* With an arrow of its own, because the system's drop-down does not follow the dark theme in every web view. */
 select.input {
   appearance: none;
   -webkit-appearance: none;

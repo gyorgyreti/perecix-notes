@@ -1,4 +1,4 @@
-//! A telefonos felület által hívható parancsok.
+//! The commands the phone interface can call.
 
 use notes_core::{Note, Patch};
 use serde_json::Value;
@@ -33,7 +33,7 @@ pub fn delete_note(id: String) {
     state::delete_note(&id);
 }
 
-/// „Elöl tartom”: az engedélyt a felület már elkérte.
+/// "Keep in front": the interface has already asked for the permission.
 #[tauri::command(async)]
 pub fn pin_note(id: String, on: bool) {
     state::pin(&id, on);

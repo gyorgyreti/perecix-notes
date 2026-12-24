@@ -1,5 +1,5 @@
-//! A telefonos program natív része: kezdőképernyős widgetek, „Elöl tartom” értesítések, háttérszinkron. A Kotlin
-//! oldal (`android/`) a cetliket a programkönyvtártól kérdezi le (`Core.kt`), saját másolata nincs róluk.
+//! The phone app's native part: home screen widgets, "Keep in front" notifications, background sync. The Kotlin
+//! side (`android/`) asks the program library for the notes (`Core.kt`), it has no copy of its own.
 
 #[cfg(target_os = "android")]
 use tauri::plugin::PluginHandle;
@@ -14,7 +14,7 @@ pub struct NotesMobile<R: Runtime> {
 }
 
 impl<R: Runtime> NotesMobile<R> {
-    /// A widgetek és az értesítések újrarajzolása a mostani állapotból.
+    /// Redraws the widgets and the notifications from the current state.
     pub async fn refresh(&self) -> Result<(), String> {
         #[cfg(target_os = "android")]
         self.handle.run_mobile_plugin_async::<serde_json::Value>("refresh", ()).await.map_err(|e| e.to_string())?;

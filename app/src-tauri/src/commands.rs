@@ -1,4 +1,4 @@
-//! A felület által hívható parancsok.
+//! The commands the interface can call.
 
 use notes_core::{Note, Patch};
 use serde_json::Value;
@@ -25,7 +25,7 @@ pub fn get_note(st: S, id: String) -> Option<Note> {
     st.store.lock().get(&id).cloned()
 }
 
-/// A cetli felülete betöltődött és kirajzolta magát.
+/// The note's interface has loaded and drawn itself.
 #[tauri::command]
 pub fn note_ready(st: S, id: String) {
     st.windows.send(Job::Ready(id));

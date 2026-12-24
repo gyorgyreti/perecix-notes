@@ -1,5 +1,5 @@
-// A felület szövegei. A két nyelv kulcsai kötelezően azonosak: a típusellenőrzés jelzi, ha valamelyik hiányzik.
-// A tálca, a jobb klikkes menü és a hibák szövegei: app/src-tauri/src/i18n.rs.
+// The interface's texts. The two languages must have the same keys: the type check reports it if one is missing.
+// The texts of the tray, the right-click menu and the errors: app/src-tauri/src/i18n.rs.
 
 const hu = {
   notes: 'Cetlik',

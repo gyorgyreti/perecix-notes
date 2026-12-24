@@ -1,149 +1,151 @@
 # Perecix Notes
 
-Cetlik a képernyődön, minden ablak felett, Windowsra és macOS-re, és ugyanazok a cetlik az androidos telefonodon.
-Magyarul és angolul.
+[Magyarul](README.hu.md)
 
-*Sticky notes that stay on your screen, above every window, for Windows and macOS, and the same notes on your
-Android phone. Available in English and
-Hungarian; the program follows the language of your system.*
+Sticky notes that stay on your screen, above every window, for Windows and macOS, and the same notes on your Android
+phone. Available in English and Hungarian.
 
-- `crates/notes-core` – a mag: adatmodell, tárolás, összefésülés, a régi adatok átvétele, elrendezés (Rust, tesztekkel)
-- `app/src-tauri` – az alkalmazás (Tauri 2): cetliablakok, tálcaikon, gyorsbillentyűk, szinkron, frissítés; a telefonos
-  rész a `src/mobile` mappában
-- `app/src` – a felület (Svelte + TypeScript): a cetli és a főablak, a telefoné a `phone` mappában
-- `crates/tauri-plugin-notes-mobile` – az androidos widgetek, értesítések és a háttérszinkron (Kotlin)
-- `.github/workflows` – a GitHub ezekkel építi és adja ki a telepítőket
+- `crates/notes-core`: the core: data model, storage, merging, taking over the old data, arranging (Rust, with tests)
+- `app/src-tauri`: the app (Tauri 2): note windows, tray icon, hotkeys, sync, update; the phone's part is in the
+  `src/mobile` folder
+- `app/src`: the interface (Svelte + TypeScript): the note and the main window, the phone's in the `phone` folder
+- `crates/tauri-plugin-notes-mobile`: the Android widgets, notifications and the background sync (Kotlin)
+- `.github/workflows`: GitHub builds and releases the installers with these
 
-## Telepítés
+## Installing
 
 ### Windows
 
-1. A **Releases** oldalról (https://github.com/gyorgyreti/perecix-notes/releases/latest) töltsd le a
-   `Perecix.Notes_…_x64-setup.exe`-t, és indítsd el. A program nincs aláírva, ezért a Windows (SmartScreen) elsőre
-   figyelmeztet: **További információ → Futtatás mindenképp**.
-2. Rendszergazdai jog nem kell: a saját felhasználód mappájába települ (`%LOCALAPPDATA%\Perecix Notes`).
+1. Download `Perecix.Notes_…_x64-setup.exe` from the **Releases** page
+   (https://github.com/gyorgyreti/perecix-notes/releases/latest) and start it. The app is not signed, so Windows
+   (SmartScreen) warns the first time: **More info → Run anyway**.
+2. No administrator rights are needed: it is installed into your own user folder (`%LOCALAPPDATA%\Perecix Notes`).
 
-Az adatok helye: `%APPDATA%\Perecix Notes`. **Eltávolítás:** Gépházban az alkalmazások között; a cetlik mappája
-megmarad.
+The data is in `%APPDATA%\Perecix Notes`. **Uninstalling:** in Settings, among the apps; the notes' folder stays.
 
-### macOS (Apple Silicon és Intel)
+### macOS (Apple silicon and Intel)
 
-1. A **Releases** oldalról töltsd le a `.dmg`-t, nyisd meg, és húzd a **Perecix Notes**-t az **Applications** mappára.
-2. **Első indítás:** a program nincs Apple-tanúsítvánnyal aláírva. Kattints duplán → **Kész**, majd
-   **Rendszerbeállítások → Adatvédelem és biztonság** → **Megnyitás mindenképp**. Ezt csak egyszer kell.
-3. A program a menüsorban fut (Dock-ikon nincs). Az adatok helye: `~/Library/Application Support/Perecix Notes`.
+1. Download the `.dmg` from the **Releases** page, open it, and drag **Perecix Notes** onto the **Applications** folder.
+2. **First start:** the app is not signed with an Apple certificate. Double-click it → **Done**, then **System Settings →
+   Privacy & Security** → **Open Anyway**. This is needed only once.
+3. The app runs in the menu bar (no Dock icon). The data is in `~/Library/Application Support/Perecix Notes`.
 
-### Android (7.0-tól)
+### Android (from 7.0)
 
-1. A telefonon a **Releases** oldalról töltsd le a `perecix-notes-….apk`-t, és nyisd meg. Az Android elsőre megkérdezi,
-   telepíthet-e a böngésző alkalmazást: ezt engedélyezni kell.
-2. Jelentkezz be azzal a Google-fiókkal, amelyet a gépeden is használsz, vagy kezdd Google nélkül.
+1. Download `perecix-notes-….apk` from the **Releases** page on the phone and open it. The first time Android asks whether
+   the browser may install apps: this has to be allowed.
+2. Sign in with the Google account you use on your computer, or start without Google.
 
-- **Tábla:** koppintásra írhatsz a cetlire, a ✓ kipipálja, hosszú nyomásra jön a szín, a betűméret, a dőlés és a törlés.
-- **A kezdőképernyőn:** egy cetli a saját alakjában, vagy az összes görgethető listában. A ✓ ott is működik.
-- **Elöl tartom:** a cetli értesítésként kint marad, a zárolt képernyőn is olvashatóan. A **Leveszem** gomb veszi le.
-- **Szinkron:** amíg az app nyitva van, másodpercek alatt átér; a widgetek legalább 15 percenként frissülnek, ezt az
-  Android korlátozza. Net nélkül is lehet írni, a változás később megy fel.
-- A gépen beállított helyet, méretet és átlátszóságot a telefon nem módosítja.
+- **Board:** tap a note to write on it, ✓ marks it done, a long press brings the colour, the text size, the tilt and
+  deleting.
+- **On the home screen:** a note in its own shape, or all of them in a list that can be scrolled. ✓ works there too.
+- **Keep in front:** the note stays out as a notification, readable on the lock screen too. The **Take down** button
+  removes it.
+- **Sync:** while the app is open, changes get over within seconds; the widgets are refreshed at least every 15 minutes,
+  which is Android's limit. You can write without a network too, the change goes up later.
+- The phone does not change the place, size and opacity set on the computer.
 
-### Frissítés
+### Updating
 
-A program induláskor és 6 óránként megnézi, van-e újabb verzió. Ha van, a főablak tetején megjelenik egy sáv:
-**Frissítés most**. A cetlik és a beállítások megmaradnak, a program magától újraindul. Csak a saját aláírókulccsal
-készült frissítést fogadja el.
+The app looks for a newer version at start and every 6 hours. If there is one, a bar appears at the top of the main
+window: **Update now**. The notes and the settings are kept, and the app restarts by itself. It accepts only an update made
+with its own signing key.
 
-## Átállás a régi Post-it programról
+## Moving over from the old Post-it program
 
-A program korábbi neve Post-it volt. Az első indításkor a Perecix Notes:
+The app used to be called Post-it. At the first start Perecix Notes:
 
-- leállítja a futó régi programot, és átveszi a cetliket, a beállításokat, a Google-bejelentkezést és az automatikus
-  indítást (a telepített és a forrásból, `start.bat`-tal futtatott változatból is);
-- magyar marad akkor is, ha a rendszer más nyelvű (a Beállításokban átváltható);
-- a régi program fájljait nem módosítja és nem törli.
+- stops the running old program, and takes over the notes, the settings, the Google sign-in and the automatic start (from
+  the installed version and from the one run from source with `start.bat` too);
+- stays Hungarian even if the system has another language (it can be switched in the Settings);
+- does not change or delete the old program's files.
 
-A régi program ezután eltávolítható. A vezérlő böngészős oldala és a helyi HTTP API megszűnt.
+The old program can be uninstalled after that. Its control page in the browser and its local HTTP API are gone.
 
-Ami a régi nevén maradt: a Drive rejtett mappájában lévő fájl (`postit.json`). Emiatt a régi és az új program is
-ugyanazokat a cetliket látja, amíg nem minden gépen állsz át.
+What kept its old name: the file in Drive's hidden folder (`postit.json`). Because of this the old and the new program see
+the same notes until you have moved over on every computer.
 
-## Használat
+## Using it
 
-**A cetlin**
+**On the note**
 
-- Mozgatás: fogd meg bárhol, és húzd. Írás: kattints rá. Kilépés az írásból: Esc vagy kattintás máshova. Minden
-  magától mentődik.
-- Átméretezés: a felhajtott jobb alsó sarokkal. Forgatás: görgetés a fejlécen (Shifttel finomabban).
-- `+` új cetli mellé, `✓` kész (kizöldül és eltűnik, a főablak **Kész** oldaláról visszahozható), `×` elrejtés
-  (az üres cetlit végleg törli).
-- Jobb klikk: szín, forgatás, átlátszóság, betűméret, mindig felül, elrejtés, törlés.
+- Moving: grab it anywhere and drag. Writing: click on it. Leaving the text: Esc or a click elsewhere. Everything is saved
+  by itself.
+- Resizing: with the folded bottom right corner. Rotating: scroll on the header (finer with Shift).
+- `+` a new note next to it, `✓` done (it turns green and disappears, and can be brought back from the main window's
+  **Done** page), `×` hides it (an empty note is deleted for good).
+- Right-click: colour, rotation, opacity, text size, always on top, hide, delete.
 
-**A főablakban** (kattintás a tálcaikonra vagy a Dockra, vagy a program újbóli indítása): az összes cetli (az elrejtett
-halványan) és a kész cetlik, keresés, a megjelenés beállítása, és a **Rendezés**: rács, szín szerint, lépcsőzetes, jobb oldali oszlop, felső sor,
-parafatábla, kiegyenesítés. Ha egy cetli képernyőn kívülre kerül (például lehúztál egy monitort), induláskor
-visszakerül.
+**In the main window** (click the tray icon or the Dock icon, or start the app again): all the notes (the hidden ones
+faded) and the done ones, search, setting the look, and **Arrange**: grid, by colour, cascade, column on the right, row at
+the top, cork board, straighten. If a note gets off the screen (e.g. you unplugged a monitor), it is put back at the next
+start.
 
-**Elrejtés:** a **Mind elrejt** ideiglenes, a cetlik egyenkénti láthatósága nem változik. Amíg el vannak rejtve, a
-tálcaikon szürke és áthúzott. A gép feloldásakor és ébredéskor maguktól visszajönnek.
+**Hiding:** **Hide all** is temporary, it does not change whether each note is visible. While they are hidden, the tray
+icon is grey and crossed out. They come back by themselves when the computer is unlocked or wakes up.
 
-**Átkattintható mód:** a kattintás átmegy a cetliken a mögöttük lévő ablakokra, és az egér körül átlátszóvá válnak.
+**Click-through mode:** clicks go through the notes to the windows behind them, and the notes become transparent around the
+mouse.
 
-### Gyorsbillentyűk
+### Hotkeys
 
 | | Windows | macOS |
 |---|---|---|
-| Új cetli az egér mellett | Win+Shift+N | Ctrl+Cmd+N |
-| Minden cetli elrejtése, visszahozása | Win+Shift+H | Ctrl+Cmd+H |
-| Átkattintható mód | Win+Shift+K | Ctrl+Cmd+K |
+| New note next to the mouse | Win+Shift+N | Ctrl+Cmd+N |
+| Hide all notes, bring them back | Win+Shift+H | Ctrl+Cmd+H |
+| Click-through mode | Win+Shift+K | Ctrl+Cmd+K |
 
-A **Beállítások → Gyorsbillentyűk** oldalon más is választható, vagy kikapcsolható; ott látszik az is, ha egy másik
-program már lefoglalta. Ctrl+Alt kombináció szándékosan nincs: magyar billentyűzeten az AltGr ugyanaz.
+Others can be chosen, or turned off, on the **Settings → Shortcuts** page, which also shows if another program has already
+taken one. There is no Ctrl+Alt combination on purpose: on a Hungarian keyboard AltGr is the same.
 
-## Szinkron Google-fiókkal
+## Sync with a Google account
 
-**Beállítások → Szinkron → Bejelentkezés Google-lel.** A cetlik szövege, „kész” állapota, színe, mérete, forgatása,
-betűmérete, átlátszósága és „mindig felül” beállítása közös a gépeid között. A **hely** és a láthatóság gépenként
-külön marad.
+**Settings → Sync → Sign in with Google.** The notes' text, done state, colour, size, rotation, text size, opacity and
+"always on top" are shared between your computers. The **place** and the visibility stay separate on each computer.
 
-- Az adatok a saját Google Drive-od **rejtett alkalmazásmappájába** kerülnek. A program semmi mást nem lát a
-  Drive-odból (`drive.appdata` jogosultság).
-- Ha ugyanazt a cetlit két gépen is módosítod, a későbbi változat marad meg; a szöveg és a megjelenés külön
-  szinkronizálódik. A törlésre 90 napig emlékszik.
-- Helyi módosítás után kb. 1 másodpercen belül feltölt, és 10 másodpercenként megnézi, változott-e a Drive-on lévő
-  fájl (változás után egy ideig sűrűbben).
-- A bejelentkezés a rendszer kulcstárába kerül. Kijelentkezéskor csak erről a gépről törlődik; teljes visszavonás:
-  Google-fiók → Biztonság → Harmadik féltől származó alkalmazások.
-- Minden Google-fióknak saját cetlijei vannak. A gép legelső bejelentkezésekor a meglévő (fiók nélküli) cetlik ahhoz a
-  fiókhoz kerülnek.
+- The data goes into the **hidden app folder** of your own Google Drive. The app sees nothing else of your Drive
+  (`drive.appdata` permission).
+- If you change the same note on two computers, the later version is kept; the text and the look are synced separately.
+  Deletions are remembered for 90 days.
+- It uploads within about 1 second after a local change, and checks every 10 seconds whether the file on Drive has changed
+  (more often for a while after a change).
+- The sign-in goes into the system's keychain. Signing out deletes it only on this computer; to revoke it fully: Google
+  Account → Security → Third-party apps.
+- Every Google account has its own notes. At the computer's very first sign-in the existing notes (without an account) go
+  to that account.
 
-## Fejlesztés
+## Development
 
-Kell hozzá Rust, Node.js 22, és a [Tauri előfeltételei](https://v2.tauri.app/start/prerequisites/).
+It needs Rust, Node.js 22 and [Tauri's prerequisites](https://v2.tauri.app/start/prerequisites/).
 
 ```
 cd app
 npm install
-npx tauri dev                 # futtatás
-npm run check                 # a felület ellenőrzése
-npm run build && cargo test   # tesztek
-npx tauri build               # telepítő
+npx tauri dev                 # run
+npm run check                 # check the interface
+npm run build && cargo test   # tests
+npx tauri build               # installer
 ```
 
-Linuxon a program fejlesztéshez elindul, de nem támogatott.
+On Linux the app starts for development, but it is not supported.
 
-**Android:** az APK-t az **Android-telepítő** munkafolyamat építi, és emulátoron ki is próbálja
-(`.github/scripts/android-proba.py`). A kiadáshoz két titkos beállítás kell: `ANDROID_KEYSTORE` (a kulcstár base64-ben, a
-benne lévő kulcs neve `perecix-notes`) és `ANDROID_KEYSTORE_PASSWORD`. Enélkül a kiadásból az APK kimarad. A kulcsot
-őrizd meg: más kulccsal aláírt frissítést az Android nem telepít.
+**Android:** the **Android installer** workflow builds the APK and tries it on an emulator
+(`.github/scripts/android-trial.py`). A release needs two secrets: `ANDROID_KEYSTORE` (the keystore in base64, with a key
+named `perecix-notes` in it) and `ANDROID_KEYSTORE_PASSWORD`. Without them the APK is left out of the release. Keep the key
+safe: Android does not install an update signed with another key.
 
-- **Szövegek:** a felületé `app/src/lib/i18n.ts`, a menüké és hibáké `app/src-tauri/src/i18n.rs`. Minden szöveg
-  mindkét nyelven kell; ha egy hiányzik, a típusellenőrzés vagy a teszt jelzi.
-- **Arculat:** a logó és a színek szabályai a [perecix](https://github.com/gyorgyreti/perecix) tároló README-jében.
-- **Google-kliens:** a szinkronhoz szükséges OAuth-klienst az építéskor a `GOOGLE_CLIENT_JSON` környezeti változó adja
-  (GitHubon titkos beállítás), a kódban nincs benne. Enélkül a `google_client.json` a program adatmappájából töltődik be.
-- **Kiadás:** a verziószám átírása az `app/src-tauri/tauri.conf.json`-ban, az `app/package.json`-ban és a gyökér
-  `Cargo.toml`-ban, majd a **Kiadás** munkafolyamat kézi indítása a `main` ágon. A `platform` bemenettel a Windows és a
-  macOS külön is kiadható.
+- **Texts:** the interface's are in `app/src/lib/i18n.ts`, those of the menus and errors in `app/src-tauri/src/i18n.rs`.
+  Every text is needed in both languages; if one is missing, the type check or the test reports it. Everything else in the
+  code is in English.
+- **Brand:** the rules of the logo and the colours are in the README of the
+  [perecix](https://github.com/gyorgyreti/perecix) repository.
+- **Google client:** the OAuth client needed for syncing is given by the `GOOGLE_CLIENT_JSON` environment variable during
+  the build (a secret on GitHub), it is not in the code. Without it, `google_client.json` is loaded from the app's data
+  folder.
+- **Releasing:** change the version in `app/src-tauri/tauri.conf.json`, `app/package.json` and the root `Cargo.toml`, then
+  start the **Release** workflow by hand on the `main` branch. With the `platform` input Windows and macOS can be released
+  separately.
 
-## Licenc
+## Licence
 
 MIT

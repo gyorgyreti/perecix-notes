@@ -1,6 +1,6 @@
-//! A cetlik tárolása. Minden Google-fióknak saját cetlikészlete van a gépen (`notes-<kivonat>.json` és
-//! `sync-<kivonat>.json`), bejelentkezés nélkül a `notes.json` él. A fájlnevek és a szerkezet a régi
-//! Post-it programéi.
+//! Storing the notes. Every Google account has its own set of notes on the computer (`notes-<digest>.json` and
+//! `sync-<digest>.json`), without a sign-in `notes.json` is used. The file names and the structure are those of
+//! the old Post-it program.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -19,22 +19,22 @@ pub struct Store {
     notes: Vec<Note>,
     deleted: BTreeMap<String, f64>,
     meta: Map<String, Value>,
-    /// A bejelentkezett fiók: a módosításokhoz ez kerül szerzőnek.
+    /// The signed-in account: it is noted as the author of changes.
     pub author: String,
-    /// Az utolsó mentési hiba, ha volt (a felület kiírja).
+    /// The last save error, if there was one (the interface shows it).
     pub save_error: Option<String>,
 }
 
-/// Mi változott egy módosításnál.
+/// What has changed in a modification.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Change {
     pub any: bool,
-    /// Olyan változás, amit a szinkronnak is vinnie kell.
+    /// A change that syncing has to carry too.
     pub synced: bool,
 }
 
-/// Írás ideiglenes fájlon át, hogy félbeszakadáskor se sérüljön a régi. Windowson egy víruskereső vagy
-/// indexelő egy pillanatra foghatja a célfájlt, ezért a cserét többször próbáljuk.
+/// Writes through a temporary file, so that an interruption does not damage the old one. On Windows a virus scanner or
+/// indexer may hold the target file for a moment, so we try the swap several times.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(".tmp");
@@ -57,7 +57,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     }
 }
 
-/// A fiók fájljainak neve. Az e-mail-cím kivonata áll benne, nem maga a cím.
+/// The names of the account's files. They hold a digest of the e-mail address, not the address itself.
 pub fn file_names(account: &str) -> (String, String) {
     if account.is_empty() {
         return ("notes.json".into(), "sync.json".into());
@@ -69,7 +69,7 @@ pub fn file_names(account: &str) -> (String, String) {
 
 pub fn read_notes(path: &Path) -> io::Result<Vec<Note>> {
     let v: Value = serde_json::from_slice(&std::fs::read(path)?)?;
-    let items = v.as_array().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "nem lista"))?;
+    let items = v.as_array().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "not a list"))?;
     let mut out: Vec<Note> = Vec::new();
     for n in items.iter().filter_map(Note::from_value) {
         if !out.iter().any(|o| o.id == n.id) {
@@ -79,7 +79,7 @@ pub fn read_notes(path: &Path) -> io::Result<Vec<Note>> {
     Ok(out)
 }
 
-/// A `sync*.json`: (törlések ideje, a többi mező).
+/// The `sync*.json`: (times of deletions, the other fields).
 pub fn read_meta(path: &Path) -> (BTreeMap<String, f64>, Map<String, Value>) {
     let mut meta = std::fs::read(path).ok().and_then(|b| serde_json::from_slice::<Map<String, Value>>(&b).ok()).unwrap_or_default();
     let deleted = match meta.remove("deleted") {
@@ -123,14 +123,14 @@ impl Store {
         let (data, meta) = self.paths();
         self.notes = match read_notes(&data) {
             Ok(n) => {
-                // Az utolsó jó állapot másolata: ha a fájl később megsérülne, ebből folytatjuk.
+                // A copy of the last good state: if the file gets damaged later, we go on from this.
                 let _ = std::fs::copy(&data, data.with_extension("json.bak"));
                 n
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
             Err(e) => {
-                // Sérült fájl: félretesszük, nem írjuk felül.
-                let aside = data.with_extension(format!("json.hibas-{}", now() as i64));
+                // Damaged file: we put it aside and do not overwrite it.
+                let aside = data.with_extension(format!("json.damaged-{}", now() as i64));
                 let _ = std::fs::rename(&data, &aside);
                 self.save_error = Some(e.to_string());
                 read_notes(&data.with_extension("json.bak")).unwrap_or_default()
@@ -160,8 +160,8 @@ impl Store {
             .unwrap_or(false)
     }
 
-    /// Átváltás egy fiók cetlijeire (üres = a helyi készlet). A gép legelső bejelentkezésekor a meglévő
-    /// helyi cetlik ehhez a fiókhoz kerülnek. A visszaadott azonosítók ablakait frissíteni kell.
+    /// Switches to an account's notes (empty = the local set). At the computer's very first sign-in the existing
+    /// local notes go to that account. The windows of the returned identifiers have to be refreshed.
     pub fn use_account(&mut self, account: &str) -> Vec<String> {
         let account = account.trim().to_lowercase();
         if account == self.account {
@@ -173,7 +173,7 @@ impl Store {
             self.account = account;
             self.save();
             self.save_meta();
-            // Csak akkor ürítjük a helyi készletet, ha az új helyen már biztosan megvan.
+            // We empty the local set only when it is surely there in the new place.
             if self.save_error.is_none() {
                 let _ = write_notes(&local_notes, &[]);
                 let _ = write_meta(&local_meta, &BTreeMap::new(), &Map::new());
@@ -249,7 +249,7 @@ impl Store {
         true
     }
 
-    // --- szinkron ---
+    // --- syncing ---
 
     pub fn remote_version(&self) -> Option<&str> {
         self.meta.get("version").and_then(Value::as_str)
@@ -262,7 +262,7 @@ impl Store {
         }
     }
 
-    /// A helyi állapot a szinkronhoz.
+    /// The local state for syncing.
     pub fn sync_view(&self) -> Notes {
         let mut out: Notes = self.deleted.iter().map(|(id, t)| (id.clone(), Entry::deleted(*t))).collect();
         for n in &self.notes {
@@ -271,8 +271,8 @@ impl Store {
         out
     }
 
-    /// A szinkronban nyertes távoli bejegyzések átvétele. Ha közben helyben frissebb módosítás történt,
-    /// az marad (a következő szinkron feltölti). A visszaadott azonosítók ablakait frissíteni kell.
+    /// Takes over the remote entries that won in a sync. If a newer change was made locally meanwhile,
+    /// that one stays (the next sync uploads it). The windows of the returned identifiers have to be refreshed.
     pub fn apply_remote(&mut self, entries: &Notes) -> Vec<String> {
         let mut changed = Vec::new();
         for (id, e) in entries {
@@ -293,12 +293,12 @@ impl Store {
             }
             self.deleted.remove(id);
             let n = match pos {
-                // Új cetli egy másik gépről: az ottani megjelenéssel és hellyel indul.
+                // A new note from another computer: it starts with the look and place it has there.
                 None => {
                     let mut n = Note { id: id.clone(), visible: !e.done, look_updated: e.look_updated, ..Note::default() };
                     e.look.apply(&mut n);
                     self.notes.push(n);
-                    self.notes.last_mut().expect("most került bele")
+                    self.notes.last_mut().expect("it was just added")
                 }
                 Some(i) => {
                     let n = &mut self.notes[i];

@@ -1,7 +1,7 @@
-//! Perecix Notes: cetlik a képernyőn, minden ablak felett, és ugyanazok a cetlik a telefonon.
+//! Perecix Notes: sticky notes on the screen, above every window, and the same notes on the phone.
 //!
-//! Közös a két programban: a szinkron (`google`), a beállítások, a szövegek és a `notes-core`. Asztalon a
-//! `desktop` indít, telefonon a `mobile`; az állapotuk (`state`) és a géptől kért dolgok (`platform`) külön fájl.
+//! Shared by the two apps: syncing (`google`), the settings, the texts and `notes-core`. On desktops `desktop` starts
+//! it, on phones `mobile`; their state (`state`) and what they ask of the machine (`platform`) are separate files.
 
 mod google;
 mod i18n;

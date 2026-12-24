@@ -1,5 +1,5 @@
-//! Amit a közös szinkron (`google`) a géptől kér; asztalon a Tauri alkalmazás és a rendszer kulcstára adja.
-//! A telefonos párja: `mobile/platform.rs`.
+//! What the shared sync (`google`) asks of the machine; on desktops the Tauri app and the system's keychain give it.
+//! Its phone pair: `mobile/platform.rs`.
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};

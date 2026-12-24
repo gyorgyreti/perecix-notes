@@ -16,14 +16,14 @@ import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 
-/** Az összes el nem végzett cetli görgethető listában. */
+/** All the notes not done, in a list that can be scrolled. */
 class ListWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = offMain { update(ctx, State.read(ctx), ids) }
 
     override fun onAppWidgetOptionsChanged(ctx: Context, m: AppWidgetManager, id: Int, options: Bundle) = offMain { update(ctx, State.read(ctx), intArrayOf(id)) }
 
     companion object {
-        @Suppress("DEPRECATION") // az újabb lista-felület csak Android 12-től van
+        @Suppress("DEPRECATION") // the newer list interface exists only from Android 12 on
         internal fun update(ctx: Context, state: State, only: IntArray? = null) {
             val m = AppWidgetManager.getInstance(ctx)
             val ids = only ?: m.getAppWidgetIds(ComponentName(ctx, ListWidget::class.java))
@@ -46,7 +46,7 @@ class ListWidget : AppWidgetProvider() {
                 v.setOnClickPendingIntent(R.id.empty, Surfaces.open(ctx, "new"))
                 v.setViewVisibility(R.id.empty, if (state.notes.isEmpty()) View.VISIBLE else View.GONE)
                 v.setRemoteAdapter(R.id.list, Intent(ctx, ListService::class.java).setData(Uri.parse("perecix-notes:list/$id")).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
-                // A sorok töltik ki, mi történjen, ezért ennek módosíthatónak kell lennie; a célja így is rögzített.
+                // The rows fill in what should happen, so this has to be changeable; its target is fixed even so.
                 val row = Intent(ctx, RowActivity::class.java)
                 v.setPendingIntentTemplate(R.id.list, PendingIntent.getActivity(ctx, 0, row, PendingIntent.FLAG_UPDATE_CURRENT or if (android.os.Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0))
                 m.updateAppWidget(id, v)
@@ -92,7 +92,7 @@ class ListService : RemoteViewsService() {
     }
 }
 
-/** Láthatatlan lépés a lista egy sorára koppintva. */
+/** An invisible step when a row of the list is tapped. */
 class RowActivity : Activity() {
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)

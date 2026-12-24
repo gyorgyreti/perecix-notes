@@ -1,4 +1,4 @@
-//! Globális gyorsbillentyűk.
+//! Global hotkeys.
 
 use std::str::FromStr;
 use std::sync::atomic::Ordering;
@@ -15,7 +15,7 @@ fn parse(combo: &str) -> Option<Shortcut> {
     Shortcut::from_str(&parts.join("+")).ok()
 }
 
-/// A beállított kombinációk lefoglalása; ami egy másik programé, az a `hotkeys_taken` listába kerül.
+/// Reserves the combinations set; the ones that belong to another program go into the `hotkeys_taken` list.
 pub fn register(app: &AppHandle) {
     let st = app.state::<AppState>();
     let s = st.settings.lock().clone();

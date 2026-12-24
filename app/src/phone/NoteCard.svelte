@@ -16,7 +16,7 @@
     finishing = false;
   }
 
-  // Hosszú nyomás: a további lehetőségek. Görgetéskor a böngésző megszakítja a nyomást.
+  // Long press: the other options. When scrolling, the browser cancels the press.
   let timer: ReturnType<typeof setTimeout> | undefined;
   let held = false;
   function down() {

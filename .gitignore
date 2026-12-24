@@ -1,10 +1,10 @@
-# Építés
+# Build
 /target
 node_modules/
 app/dist/
 app/src-tauri/gen/
 
-# Személyes adatok és kulcsok: nem kerülnek a tárolóba
+# Personal data and keys: they do not go into the repository
 google_client.json
 google_token.json
 *.key

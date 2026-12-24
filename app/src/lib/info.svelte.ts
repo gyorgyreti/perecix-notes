@@ -1,7 +1,7 @@
 import { api, on, type Info } from './api';
 import { messages, type Key } from './i18n';
 
-// A program állapota és beállításai, minden ablakban frissen tartva.
+// The app's state and settings, kept fresh in every window.
 let current = $state<Info>(null as unknown as Info);
 let dark = $state(false);
 
@@ -14,7 +14,7 @@ export const app = {
   },
 };
 
-/** Szöveg a beállított nyelven. */
+/** A text in the language set. */
 export const t = (key: Key) => messages[current.lang][key];
 
 const darkMode = matchMedia('(prefers-color-scheme: dark)');

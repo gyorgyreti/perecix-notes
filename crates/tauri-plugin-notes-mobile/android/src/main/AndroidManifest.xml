@@ -4,7 +4,7 @@
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
-  <!-- A cetlik benne lehetnek az Android saját mentésében, a Google-bejelentkezés nem. -->
+  <!-- The notes may be in Android's own backup, the Google sign-in may not. -->
   <application
     android:fullBackupContent="@xml/backup_rules"
     android:dataExtractionRules="@xml/data_extraction_rules">
@@ -34,7 +34,7 @@
       android:exported="false"
       android:permission="android.permission.BIND_REMOTEVIEWS" />
 
-    <!-- Melyik cetlit mutassa a widget. A kezdőképernyő indítja, ezért kívülről is elérhető. -->
+    <!-- Which note the widget should show. The home screen starts it, so it can be reached from outside too. -->
     <activity
       android:name=".PickActivity"
       android:exported="true"
@@ -46,7 +46,7 @@
       </intent-filter>
     </activity>
 
-    <!-- A listás widget sorainak csak egyféle kattintása lehet: ez a láthatatlan lépés dönti el, hogy ✓ vagy megnyitás. -->
+    <!-- The rows of the list widget can have only one kind of click: this invisible step decides whether it is ✓ or opening. -->
     <activity
       android:name=".RowActivity"
       android:exported="false"

@@ -28,7 +28,7 @@ export interface Settings {
   hotkey_new: string;
   hotkey_toggle: string;
   hotkey_clickthrough: string;
-  /** Csak telefonon. */
+  /** Only on phones. */
   handwriting: boolean;
   started: boolean;
   pinned: string[];
@@ -89,7 +89,7 @@ export const api = {
   quit: () => invoke<void>('quit'),
 };
 
-/** Ami csak a telefonon van: a Rust oldal és a Kotlin bővítmény parancsai. */
+/** What only the phone has: the commands of the Rust side and of the Kotlin plugin. */
 export const phone = {
   create: (patch: Partial<Note>) => invoke<Note>('create_note', { patch }),
   pin: (id: string, on: boolean) => invoke<void>('pin_note', { id, on }),
@@ -97,12 +97,12 @@ export const phone = {
   onRoute: (f: () => void) => addPluginListener('notes-mobile', 'route', f),
   keyboard: () => invoke<void>('plugin:notes-mobile|keyboard'),
   notifications: () => invoke<{ allowed: boolean }>('plugin:notes-mobile|notifications').then((r) => r.allowed),
-  /** Hamis, ha a kezdőképernyő nem engedi, hogy az app tegyen ki widgetet. */
+  /** False if the home screen does not let the app place a widget. */
   widget: (id = '') => invoke<{ asked: boolean }>('plugin:notes-mobile|widget', { id }).then((r) => r.asked),
   theme: (dark: boolean, color: string) => invoke<void>('plugin:notes-mobile|theme', { dark, color }),
 };
 
-/** Feliratkozás a program eseményeire; a visszaadott függvény leiratkoztat. */
+/** Subscribes to the app's events; the returned function unsubscribes. */
 export function on<T>(events: Record<string, (payload: T & any) => void>): () => void {
   const win = getCurrentWebviewWindow();
   const subs = Object.entries(events).map(([name, f]) => win.listen(name, (e) => f(e.payload as any)));

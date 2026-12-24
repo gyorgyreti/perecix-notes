@@ -1,5 +1,5 @@
-"""Az androidos app kipróbálása emulátoron, valódi érintésekkel: első indítás, írás, értesítés, widgetek, és a
-widget ✓ gombja úgy is, hogy az app nem fut. Használat: android-proba.py <apk> <képek mappája>"""
+"""Tries the Android app on an emulator with real touches: first start, writing, notification, widgets, and the
+widget's ✓ button when the app is not running too. Usage: android-trial.py <apk> <folder of the pictures>"""
 
 import json
 import os
@@ -45,7 +45,7 @@ def nodes():
 
 
 def find(text, seconds=20):
-    """Az első elem, aminek a szövege vagy a leírása illik a mintára."""
+    """The first element whose text or description matches the pattern."""
     end = time.time() + seconds
     while time.time() < end:
         for n in nodes():
@@ -54,9 +54,9 @@ def find(text, seconds=20):
                 if x2 > x1 and y2 > y1:
                     return (x1 + x2) // 2, (y1 + y2) // 2
         time.sleep(0.7)
-    shot("nincs-meg")
+    shot("not-found")
     seen = [n.get("text") or n.get("content-desc") for n in nodes()]
-    raise AssertionError(f"nem látszik: {text}; ami látszik: {[s for s in seen if s]}")
+    raise AssertionError(f"not visible: {text}; what is visible: {[s for s in seen if s]}")
 
 
 def tap(text, seconds=20, hold=0):
@@ -73,10 +73,10 @@ def wait(what, condition, seconds=20):
     end = time.time() + seconds
     while time.time() < end:
         if condition():
-            print("rendben:", what, flush=True)
+            print("fine:", what, flush=True)
             return
         time.sleep(0.7)
-    shot("hiba")
+    shot("error")
     raise AssertionError(what)
 
 
@@ -92,76 +92,76 @@ def main():
     for s in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
         sh(f"settings put global {s} 0")
     adb("install", APK)
-    # A widgetek a kezdőképernyő második oldalára kerülnek (az elsőn a rendszer saját dátuma van).
+    # The widgets go to the second page of the home screen (the first one has the system's own date).
     home = lambda: (sh("input keyevent HOME"), time.sleep(1.5), sh("input swipe 900 1200 150 1200 200"), time.sleep(1.5))
     start = lambda: sh(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
 
-    # Első indítás angolul (az emulátor nyelve), Google nélkül.
+    # First start in English (the emulator's language), without Google.
     start()
     find("Start without Google", 60)
-    shot("elso-inditas")
+    shot("first-start")
     tap("Start without Google")
     find("I’m a note")
 
-    # Új cetli, beírva a telefon billentyűzetével.
+    # New note, typed with the phone's keyboard.
     tap("^New note$")
     time.sleep(1.5)
     sh("input text 'Bread%sand%smilk'")
-    wait("a beírt szöveg elmentve", lambda: "Bread and milk" in notes())
-    shot("iras")
-    sh("input keyevent BACK")  # a billentyűzet
-    sh("input keyevent BACK")  # a tábla
+    wait("the typed text is saved", lambda: "Bread and milk" in notes())
+    shot("writing")
+    sh("input keyevent BACK")  # the keyboard
+    sh("input keyevent BACK")  # the board
     find("Bread and milk")
     find("^New note$")
-    shot("tabla")
+    shot("board")
 
-    # „Elöl tartom”: engedélykérés, értesítés, „Kész” az értesítésen.
+    # "Keep in front": asking for permission, notification, "Done" on the notification.
     tap("^Bread and milk$", hold=900)
     find("Keep in front")
-    shot("hosszu-nyomas")
+    shot("long-press")
     tap("Keep in front")
     tap("^Allow$")
-    wait("kint van az értesítés", lambda: f"pkg={PKG}" in sh("dumpsys notification --noredact"))
+    wait("the notification is there", lambda: f"pkg={PKG}" in sh("dumpsys notification --noredact"))
     sh("cmd statusbar expand-notifications")
     time.sleep(2)
-    shot("ertesites")
+    shot("notification")
     tap("^(Done|DONE)$")
-    wait("az értesítés Kész gombja elvégezte", lambda: notes()["Bread and milk"]["done"])
-    wait("a kész cetli értesítése eltűnt", lambda: not re.search(rf"NotificationRecord\(.*pkg={PKG}", sh("dumpsys notification --noredact")))
+    wait("the notification's Done button marked it done", lambda: notes()["Bread and milk"]["done"])
+    wait("the done note's notification is gone", lambda: not re.search(rf"NotificationRecord\(.*pkg={PKG}", sh("dumpsys notification --noredact")))
     sh("cmd statusbar collapse")
 
-    # A cetli és a lista a kezdőképernyőre, az appból.
+    # The note and the list onto the home screen, from the app.
     start()
     tap("^New note$")
     time.sleep(1.5)
     sh("input text 'Dentist%sTuesday%s9:30'")
-    wait("a második cetli elmentve", lambda: "Dentist Tuesday 9:30" in notes())
+    wait("the second note is saved", lambda: "Dentist Tuesday 9:30" in notes())
     sh("input keyevent BACK")
     sh("input keyevent BACK")
     tap("^Dentist", hold=900)
     tap("Put on home screen")
-    shot("widget-kerdes")
+    shot("widget-question")
     tap("(?i)^add (automatically|to home screen)$")
     tap("^Settings$")
     tap("Put all notes on the home screen")
     tap("(?i)^add (automatically|to home screen)$")
-    shot("beallitasok")
+    shot("settings")
     home()
     time.sleep(3)
-    shot("kezdokepernyo")
+    shot("home-screen")
 
-    # A ✓ a widgeten akkor is működik, ha az app nem fut.
-    wait("az app leállt", lambda: (sh(f"am kill {PKG}"), time.sleep(1), not running())[-1])
+    # The ✓ on the widget works even if the app is not running.
+    wait("the app has stopped", lambda: (sh(f"am kill {PKG}"), time.sleep(1), not running())[-1])
     tap("^Done$")
-    wait("a widget ✓ gombja elvégezte, futó app nélkül", lambda: notes()["Dentist Tuesday 9:30"]["done"])
+    wait("the widget's ✓ button marked it done, without a running app", lambda: notes()["Dentist Tuesday 9:30"]["done"])
     time.sleep(3)
-    shot("widget-kesz")
+    shot("widget-done")
 
-    # Magyarul, éjszakai témában.
+    # In Hungarian, in the night theme.
     sh("cmd uimode night yes")
     start()
     tap("^Settings$", 40)
-    shot("beallitasok-ejszakai")
+    shot("settings-night")
     sh(f"am force-stop {PKG}")
     settings = json.loads(sh(f"cat {DATA}/settings.json"))
     settings["language"] = "hu"
@@ -170,14 +170,14 @@ def main():
     sh(f"echo '{text}' > {DATA}/settings.json && chown {owner} {DATA}/settings.json")
     start()
     find("Új cetli", 40)
-    shot("magyar-ejszakai")
+    shot("hungarian-night")
     home()
     time.sleep(3)
-    shot("kezdokepernyo-ejszakai")
+    shot("home-screen-night")
 
     crash = [l for l in sh("logcat -d -b crash").splitlines() if PKG in l]
     assert not crash, crash
-    print("minden rendben")
+    print("all is well")
 
 
 try:

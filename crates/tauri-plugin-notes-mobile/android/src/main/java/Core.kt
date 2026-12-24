@@ -6,15 +6,15 @@ import org.json.JSONObject
 import java.util.Locale
 
 /**
- * A programkönyvtár (Rust) elérése: a cetlik, a beállítások és a szinkron ott él. A widget és a háttérmunka
- * így ugyanazt látja, mint az app, akkor is, ha az app nincs megnyitva. A párja: `src/mobile/native.rs`.
+ * Access to the program library (Rust): the notes, the settings and the sync live there. This way the widget and the
+ * background work see the same as the app, even if the app is not open. Its pair: `src/mobile/native.rs`.
  */
 internal object Core {
     init {
         System.loadLibrary("perecix_notes_lib")
     }
 
-    /** Minden más hívás előtt kell; többször is hívható. */
+    /** Needed before every other call; it can be called several times. */
     fun ready(ctx: Context): Core {
         open(ctx.dataDir.absolutePath, if (Locale.getDefault().language == "hu") "hu" else "en")
         return this
@@ -25,7 +25,7 @@ internal object Core {
     external fun finish(id: String)
     external fun unpin(id: String)
 
-    /** Egy teljes szinkron; igaz, ha később újra kell próbálni. */
+    /** A whole sync; true if it has to be retried later. */
     external fun sync(): Boolean
     external fun foreground(on: Boolean)
 }
@@ -38,7 +38,7 @@ internal class Note(o: JSONObject) {
     val pinned: Boolean = o.getBoolean("pinned")
 }
 
-/** Amit a widgetek és az értesítések mutatnak, egy pillanatfelvételben. */
+/** What the widgets and the notifications show, in one snapshot. */
 internal class State private constructor(ctx: Context, o: JSONObject) {
     private val texts = o.getJSONObject("texts")
     val signedIn: Boolean = o.getBoolean("signed_in")

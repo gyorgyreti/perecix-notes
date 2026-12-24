@@ -12,7 +12,7 @@
   import Start from './Start.svelte';
   import { columns } from './paper';
 
-  // A képernyők az előzményekben élnek, így a telefon vissza gombja magától jól működik.
+  // The screens live in the history, so the phone's back button works well by itself.
   let route = $state('');
   let more = $state('');
   let visit = $state(0);
@@ -50,7 +50,7 @@
 
   const load = async () => (notes = await api.notes());
 
-  /** Widgetről vagy értesítésről nyitották meg. */
+  /** Opened from a widget or a notification. */
   async function followLink() {
     const to = await phone.route().catch(() => undefined);
     if (to == null) return;
@@ -133,7 +133,7 @@
       note={sheetNote}
       onClose={back}
       onGone={() => {
-        // A cetli lapja is becsukódik, ha onnan nyitották: a kész vagy törölt cetli helyett a tábla jön.
+        // The note's page closes too if it was opened from there: the board comes in place of a done or deleted note.
         if (route) history.go(-2);
         else back();
       }}

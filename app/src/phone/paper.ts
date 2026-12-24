@@ -8,17 +8,17 @@ export function mix(a: string, b: string, t: number): string {
   return '#' + [1, 3, 5].map((i) => Math.round(ch(a, i) + (ch(b, i) - ch(a, i)) * t).toString(16).padStart(2, '0')).join('');
 }
 
-/** Éjszaka a papír 17%-kal sötétebb; a tárolt szín nem változik. Ugyanígy rajzol a widget is (Paper.kt). */
+/** At night the paper is 17% darker; the stored colour does not change. The widget draws the same way (Paper.kt). */
 export const paperColor = (hex: string) => (app.dark ? mix(hex, '#17191c', 0.17) : hex);
 
-/** A gépen beállított betűméretből (alapja 12) telefonon jól olvasható méret. */
+/** From the font size set on the computer (12 by default), one easy to read on a phone. */
 export const textSize = (fontSize: number, base: number) =>
   Math.min(44, Math.max(14, base * Math.pow(fontSize / 12, 0.7) * (app.info.settings.handwriting ? 1 : 0.8)));
 
-/** A gépen bármilyen szögben állhat egy cetli; a telefon két oszlopában csak enyhén dőlhet. */
+/** On a computer a note can stand at any angle; in the phone's two columns it can only be tilted slightly. */
 export const tilt = (n: Pick<Note, 'rotation'>) => Math.min(5, Math.max(-5, n.rotation));
 
-/** A cetlik két oszlopba osztása becsült magasság szerint, a legújabbal kezdve. */
+/** Divides the notes into two columns by estimated height, starting with the newest. */
 export function columns(notes: Note[]): [Note[], Note[]] {
   const out: [Note[], Note[]] = [[], []];
   const height = [0, 0];

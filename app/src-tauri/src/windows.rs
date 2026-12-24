@@ -1,5 +1,5 @@
-//! Az ablakok: cetlinként egy, és a főablak. A cetliablakokat egyetlen szál kezeli, sorban, így a gyors
-//! egymás utáni változások nem futnak össze.
+//! The windows: one for each note, and the main window. A single thread handles the note windows, in order, so quick
+//! changes one after the other do not get mixed up.
 
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
@@ -17,21 +17,21 @@ use crate::native;
 use crate::state::{self, AppState};
 
 pub const MAIN: &str = "main";
-/// Átkattintható módban ekkora körben lesz átlátszó a cetli az egér körül.
+/// In click-through mode the note becomes transparent in a circle this large around the mouse.
 const HOLE_RADIUS: f64 = 400.0;
 
 pub enum Job {
-    /// Egy cetli ablakának létrehozása, frissítése vagy bezárása a tárolt állapot szerint.
+    /// Creates, refreshes or closes a note's window by the stored state.
     Refresh(String),
     RefreshAll,
-    /// A cetli felülete betöltődött, meg lehet mutatni.
+    /// The note's interface has loaded, it can be shown.
     Ready(String),
-    /// Előtérbe hozás, és a szerkesztés megkezdése.
+    /// Brings it forward and starts editing.
     Edit(String),
 }
 
 struct Win {
-    /// A cetli az ablaka jelenlegi helyével és méretével (szöveg nélkül).
+    /// The note with its window's current place and size (without the text).
     geom: Note,
     ready: bool,
     shown: bool,
@@ -40,7 +40,7 @@ struct Win {
     hole: bool,
     edit: bool,
     drag: Option<Instant>,
-    /// Átméretezés vagy forgatás közben a kiinduló állapot.
+    /// The starting state while resizing or rotating.
     start: Option<Note>,
 }
 
@@ -143,7 +143,7 @@ fn refresh(app: &AppHandle, id: &str) {
     };
     let hidden = st.hidden_all.load(Ordering::SeqCst);
 
-    // Egy most bezárt ablak neve még foglalt lehet: megvárjuk, amíg eltűnik.
+    // The name of a window just closed may still be taken: we wait until it is gone.
     for _ in 0..40 {
         if window(app, id).is_none() || st.windows.map.lock().contains_key(id) {
             break;
@@ -152,7 +152,7 @@ fn refresh(app: &AppHandle, id: &str) {
     }
 
     if note.x.is_none() || note.y.is_none() || window(app, id).is_none() {
-        // Új vagy újra megjelenő cetli: ha nincs helye, vagy nem látszana, kap egyet a fő képernyőn.
+        // A new note, or one appearing again: if it has no place or would not be visible, it gets one on the main screen.
         let screens = st.windows.screens(app);
         if let Some(main) = screens.first() {
             let index = st.store.lock().ids().iter().position(|i| i == id).unwrap_or(0);
@@ -175,7 +175,7 @@ fn refresh(app: &AppHandle, id: &str) {
         Some(w) => w,
         None => {
             if hidden {
-                return; // majd ha a cetlik visszajönnek
+                return; // when the notes come back
             }
             let Some(w) = create(app, &note) else { return };
             native::prepare(&w);
@@ -184,14 +184,14 @@ fn refresh(app: &AppHandle, id: &str) {
             let mut map = st.windows.map.lock();
             let edit = map.remove(id).is_some_and(|w| w.edit);
             map.insert(id.into(), Win { geom, ready: false, shown: false, topmost: None, through: false, hole: false, edit, drag: None, start: None });
-            return; // a felület betöltése után (Ready) jelenik meg
+            return; // it appears after its interface has loaded (Ready)
         }
     };
 
     let (moved, topmost, show, hide, edit) = {
         let mut map = st.windows.map.lock();
         let Some(s) = map.get_mut(id) else { return };
-        // Húzás és átméretezés közben az ablak helye a felhasználóé.
+        // While dragging and resizing, the window's place belongs to the user.
         let moved = s.drag.is_none() && s.start.is_none() && !same_place(&s.geom, &note);
         if moved {
             s.geom = Note { text: String::new(), ..note.clone() };
@@ -245,7 +245,7 @@ fn create(app: &AppHandle, n: &Note) -> Option<WebviewWindow> {
         Ok(w) => {
             let (a, id) = (app.clone(), n.id.clone());
             w.on_window_event(move |ev| match ev {
-                // Alt+F4 a cetlin: elrejtés, a vezérlőből visszahozható.
+                // Alt+F4 on the note: hides it, it can be brought back from the main window.
                 WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
                     state::update_note(&a, &id, &Patch { visible: Some(false), ..Patch::default() });
@@ -260,13 +260,13 @@ fn create(app: &AppHandle, n: &Note) -> Option<WebviewWindow> {
             Some(w)
         }
         Err(e) => {
-            eprintln!("a cetli ablaka nem jött létre: {e}");
+            eprintln!("the note's window was not created: {e}");
             None
         }
     }
 }
 
-// --- mozgatás, átméretezés, forgatás ---
+// --- moving, resizing, rotating ---
 
 pub fn start_drag(app: &AppHandle, id: &str) {
     let Some(w) = window(app, id) else { return };
@@ -276,7 +276,7 @@ pub fn start_drag(app: &AppHandle, id: &str) {
     let _ = w.start_dragging();
 }
 
-/// A húzás vége: az ablak tényleges helyéből a cetli új helye.
+/// The end of dragging: the note's new place from the window's real place.
 fn end_drag(app: &AppHandle, id: &str) {
     let st = app.state::<AppState>();
     let Some(w) = window(app, id) else { return };
@@ -297,7 +297,7 @@ fn end_drag(app: &AppHandle, id: &str) {
     state::update_note(app, id, &Patch::position(pos.0, pos.1));
 }
 
-/// Átméretezés és forgatás közben az ablak követi a papírt; a végén (`commit`) mentődik.
+/// While resizing and rotating, the window follows the paper; it is saved at the end (`commit`).
 pub fn layout(app: &AppHandle, id: &str, w: i32, h: i32, rotation: f64, commit: bool) {
     let st = app.state::<AppState>();
     let look = Patch::clean(&serde_json::json!({ "w": w, "h": h, "rotation": rotation })).look;
@@ -339,9 +339,9 @@ pub fn reset_position(app: &AppHandle, id: &str) {
     state::update_note(app, id, &patch);
 }
 
-// --- új cetlik ---
+// --- new notes ---
 
-/// Új cetli az egér mellett, rögtön írható.
+/// A new note next to the mouse, ready for writing.
 pub fn new_at_cursor(app: &AppHandle) {
     state::set_hidden_all(app, false);
     let st = app.state::<AppState>();
@@ -358,7 +358,7 @@ pub fn new_at_cursor(app: &AppHandle) {
     st.windows.send(Job::Edit(n.id));
 }
 
-/// Új cetli egy meglévő mellé, ugyanolyan megjelenéssel.
+/// A new note next to an existing one, with the same look.
 pub fn new_near(app: &AppHandle, id: &str) {
     let st = app.state::<AppState>();
     let Some(n) = st.store.lock().get(id).cloned() else { return };
@@ -371,9 +371,9 @@ pub fn new_near(app: &AppHandle, id: &str) {
     st.windows.send(Job::Edit(new.id));
 }
 
-// --- figyelők ---
+// --- watchers ---
 
-/// A „mindig felül” helyreállítása, ha a rendszer vagy egy másik program közben elvette.
+/// Restores "always on top" if the system or another program has taken it away.
 fn keep_topmost(app: &AppHandle) {
     let want: Vec<_> = app.state::<AppState>().windows.map.lock().iter().filter(|(_, w)| w.shown).filter_map(|(id, w)| Some((id.clone(), w.topmost?))).collect();
     for (id, on) in want {
@@ -385,8 +385,8 @@ fn keep_topmost(app: &AppHandle) {
     }
 }
 
-/// Az egér követése: a papíron kívül (árnyék, üres sarkok) és átkattintható módban a kattintás az alatta lévő
-/// ablaké; átkattintható módban az egér körül a cetli átlátszó.
+/// Follows the mouse: off the paper (shadow, empty corners) and in click-through mode the click belongs to the
+/// window below; in click-through mode the note is transparent around the mouse.
 fn watch_mouse(app: &AppHandle) {
     let st = app.state::<AppState>();
     let mut screens_at = Instant::now();
@@ -410,7 +410,7 @@ fn watch_mouse(app: &AppHandle) {
         let (mut dropped, mut through, mut holes) = (Vec::new(), Vec::new(), Vec::new());
         for (id, w) in st.windows.map.lock().iter_mut() {
             if let Some(last) = w.drag {
-                // Ahol a rendszer nem mondja meg a gomb állását, a mozgás megállása jelzi a végét.
+                // Where the system does not tell the button's state, the end is shown by the movement stopping.
                 if !down.unwrap_or(last.elapsed() < Duration::from_millis(400)) {
                     dropped.push(id.clone());
                 }
@@ -444,7 +444,7 @@ fn watch_mouse(app: &AppHandle) {
     }
 }
 
-/// Feloldáskor és ébredéskor visszajönnek az elrejtett cetlik, és azonnal szinkronizál.
+/// When the computer is unlocked or wakes up, the hidden notes come back, and it syncs at once.
 fn watch_session(app: &AppHandle) {
     let mut d = ResumeDetector::new(now(), native::screen_locked());
     loop {
@@ -456,7 +456,7 @@ fn watch_session(app: &AppHandle) {
     }
 }
 
-// --- főablak ---
+// --- main window ---
 
 pub fn open_main(app: &AppHandle, route: &str) {
     if let Some(w) = app.get_webview_window(MAIN) {
@@ -469,7 +469,7 @@ pub fn open_main(app: &AppHandle, route: &str) {
         return;
     }
     let (app, url) = (app.clone(), format!("index.html#main/{route}"));
-    // Külön szálon: Windowson az ablak létrehozása eseménykezelőből elakadhat.
+    // On a separate thread: on Windows creating a window from an event handler can get stuck.
     std::thread::spawn(move || {
         let built = WebviewWindowBuilder::new(&app, MAIN, WebviewUrl::App(url.into())).title("Perecix Notes").inner_size(1080.0, 720.0).min_inner_size(720.0, 480.0).center().build();
         if let Ok(w) = built {
@@ -480,8 +480,8 @@ pub fn open_main(app: &AppHandle, route: &str) {
 
 fn to_front(w: &WebviewWindow) {
     let _ = w.set_focus();
-    // A macOS nem mindig engedi előre a programot (például amíg egy másikban jelszómezőbe írnak): az ablak akkor is
-    // legyen legfelül.
+    // macOS does not always let the app come forward (e.g. while a password field of another one is being typed into): the
+    // window should be on top even then.
     #[cfg(target_os = "macos")]
     native::show(w);
 }

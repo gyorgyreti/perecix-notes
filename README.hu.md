@@ -1,0 +1,147 @@
+# Perecix Notes
+
+[In English](README.md)
+
+Cetlik a képernyődön, minden ablak felett, Windowsra és macOS-re, és ugyanazok a cetlik az androidos telefonodon.
+Magyarul és angolul.
+
+- `crates/notes-core` – a mag: adatmodell, tárolás, összefésülés, a régi adatok átvétele, elrendezés (Rust, tesztekkel)
+- `app/src-tauri` – az alkalmazás (Tauri 2): cetliablakok, tálcaikon, gyorsbillentyűk, szinkron, frissítés; a telefonos
+  rész a `src/mobile` mappában
+- `app/src` – a felület (Svelte + TypeScript): a cetli és a főablak, a telefoné a `phone` mappában
+- `crates/tauri-plugin-notes-mobile` – az androidos widgetek, értesítések és a háttérszinkron (Kotlin)
+- `.github/workflows` – a GitHub ezekkel építi és adja ki a telepítőket
+
+## Telepítés
+
+### Windows
+
+1. A **Releases** oldalról (https://github.com/gyorgyreti/perecix-notes/releases/latest) töltsd le a
+   `Perecix.Notes_…_x64-setup.exe`-t, és indítsd el. A program nincs aláírva, ezért a Windows (SmartScreen) elsőre
+   figyelmeztet: **További információ → Futtatás mindenképp**.
+2. Rendszergazdai jog nem kell: a saját felhasználód mappájába települ (`%LOCALAPPDATA%\Perecix Notes`).
+
+Az adatok helye: `%APPDATA%\Perecix Notes`. **Eltávolítás:** Gépházban az alkalmazások között; a cetlik mappája
+megmarad.
+
+### macOS (Apple Silicon és Intel)
+
+1. A **Releases** oldalról töltsd le a `.dmg`-t, nyisd meg, és húzd a **Perecix Notes**-t az **Applications** mappára.
+2. **Első indítás:** a program nincs Apple-tanúsítvánnyal aláírva. Kattints duplán → **Kész**, majd
+   **Rendszerbeállítások → Adatvédelem és biztonság** → **Megnyitás mindenképp**. Ezt csak egyszer kell.
+3. A program a menüsorban fut (Dock-ikon nincs). Az adatok helye: `~/Library/Application Support/Perecix Notes`.
+
+### Android (7.0-tól)
+
+1. A telefonon a **Releases** oldalról töltsd le a `perecix-notes-….apk`-t, és nyisd meg. Az Android elsőre megkérdezi,
+   telepíthet-e a böngésző alkalmazást: ezt engedélyezni kell.
+2. Jelentkezz be azzal a Google-fiókkal, amelyet a gépeden is használsz, vagy kezdd Google nélkül.
+
+- **Tábla:** koppintásra írhatsz a cetlire, a ✓ kipipálja, hosszú nyomásra jön a szín, a betűméret, a dőlés és a törlés.
+- **A kezdőképernyőn:** egy cetli a saját alakjában, vagy az összes görgethető listában. A ✓ ott is működik.
+- **Elöl tartom:** a cetli értesítésként kint marad, a zárolt képernyőn is olvashatóan. A **Leveszem** gomb veszi le.
+- **Szinkron:** amíg az app nyitva van, másodpercek alatt átér; a widgetek legalább 15 percenként frissülnek, ezt az
+  Android korlátozza. Net nélkül is lehet írni, a változás később megy fel.
+- A gépen beállított helyet, méretet és átlátszóságot a telefon nem módosítja.
+
+### Frissítés
+
+A program induláskor és 6 óránként megnézi, van-e újabb verzió. Ha van, a főablak tetején megjelenik egy sáv:
+**Frissítés most**. A cetlik és a beállítások megmaradnak, a program magától újraindul. Csak a saját aláírókulccsal
+készült frissítést fogadja el.
+
+## Átállás a régi Post-it programról
+
+A program korábbi neve Post-it volt. Az első indításkor a Perecix Notes:
+
+- leállítja a futó régi programot, és átveszi a cetliket, a beállításokat, a Google-bejelentkezést és az automatikus
+  indítást (a telepített és a forrásból, `start.bat`-tal futtatott változatból is);
+- magyar marad akkor is, ha a rendszer más nyelvű (a Beállításokban átváltható);
+- a régi program fájljait nem módosítja és nem törli.
+
+A régi program ezután eltávolítható. A vezérlő böngészős oldala és a helyi HTTP API megszűnt.
+
+Ami a régi nevén maradt: a Drive rejtett mappájában lévő fájl (`postit.json`). Emiatt a régi és az új program is
+ugyanazokat a cetliket látja, amíg nem minden gépen állsz át.
+
+## Használat
+
+**A cetlin**
+
+- Mozgatás: fogd meg bárhol, és húzd. Írás: kattints rá. Kilépés az írásból: Esc vagy kattintás máshova. Minden
+  magától mentődik.
+- Átméretezés: a felhajtott jobb alsó sarokkal. Forgatás: görgetés a fejlécen (Shifttel finomabban).
+- `+` új cetli mellé, `✓` kész (kizöldül és eltűnik, a főablak **Kész** oldaláról visszahozható), `×` elrejtés
+  (az üres cetlit végleg törli).
+- Jobb klikk: szín, forgatás, átlátszóság, betűméret, mindig felül, elrejtés, törlés.
+
+**A főablakban** (kattintás a tálcaikonra vagy a Dockra, vagy a program újbóli indítása): az összes cetli (az elrejtett
+halványan) és a kész cetlik, keresés, a megjelenés beállítása, és a **Rendezés**: rács, szín szerint, lépcsőzetes, jobb oldali oszlop, felső sor,
+parafatábla, kiegyenesítés. Ha egy cetli képernyőn kívülre kerül (például lehúztál egy monitort), induláskor
+visszakerül.
+
+**Elrejtés:** a **Mind elrejt** ideiglenes, a cetlik egyenkénti láthatósága nem változik. Amíg el vannak rejtve, a
+tálcaikon szürke és áthúzott. A gép feloldásakor és ébredéskor maguktól visszajönnek.
+
+**Átkattintható mód:** a kattintás átmegy a cetliken a mögöttük lévő ablakokra, és az egér körül átlátszóvá válnak.
+
+### Gyorsbillentyűk
+
+| | Windows | macOS |
+|---|---|---|
+| Új cetli az egér mellett | Win+Shift+N | Ctrl+Cmd+N |
+| Minden cetli elrejtése, visszahozása | Win+Shift+H | Ctrl+Cmd+H |
+| Átkattintható mód | Win+Shift+K | Ctrl+Cmd+K |
+
+A **Beállítások → Gyorsbillentyűk** oldalon más is választható, vagy kikapcsolható; ott látszik az is, ha egy másik
+program már lefoglalta. Ctrl+Alt kombináció szándékosan nincs: magyar billentyűzeten az AltGr ugyanaz.
+
+## Szinkron Google-fiókkal
+
+**Beállítások → Szinkron → Bejelentkezés Google-lel.** A cetlik szövege, „kész” állapota, színe, mérete, forgatása,
+betűmérete, átlátszósága és „mindig felül” beállítása közös a gépeid között. A **hely** és a láthatóság gépenként
+külön marad.
+
+- Az adatok a saját Google Drive-od **rejtett alkalmazásmappájába** kerülnek. A program semmi mást nem lát a
+  Drive-odból (`drive.appdata` jogosultság).
+- Ha ugyanazt a cetlit két gépen is módosítod, a későbbi változat marad meg; a szöveg és a megjelenés külön
+  szinkronizálódik. A törlésre 90 napig emlékszik.
+- Helyi módosítás után kb. 1 másodpercen belül feltölt, és 10 másodpercenként megnézi, változott-e a Drive-on lévő
+  fájl (változás után egy ideig sűrűbben).
+- A bejelentkezés a rendszer kulcstárába kerül. Kijelentkezéskor csak erről a gépről törlődik; teljes visszavonás:
+  Google-fiók → Biztonság → Harmadik féltől származó alkalmazások.
+- Minden Google-fióknak saját cetlijei vannak. A gép legelső bejelentkezésekor a meglévő (fiók nélküli) cetlik ahhoz a
+  fiókhoz kerülnek.
+
+## Fejlesztés
+
+Kell hozzá Rust, Node.js 22, és a [Tauri előfeltételei](https://v2.tauri.app/start/prerequisites/).
+
+```
+cd app
+npm install
+npx tauri dev                 # futtatás
+npm run check                 # a felület ellenőrzése
+npm run build && cargo test   # tesztek
+npx tauri build               # telepítő
+```
+
+Linuxon a program fejlesztéshez elindul, de nem támogatott.
+
+**Android:** az APK-t az **Android installer** munkafolyamat építi, és emulátoron ki is próbálja
+(`.github/scripts/android-trial.py`). A kiadáshoz két titkos beállítás kell: `ANDROID_KEYSTORE` (a kulcstár base64-ben, a
+benne lévő kulcs neve `perecix-notes`) és `ANDROID_KEYSTORE_PASSWORD`. Enélkül a kiadásból az APK kimarad. A kulcsot
+őrizd meg: más kulccsal aláírt frissítést az Android nem telepít.
+
+- **Szövegek:** a felületé `app/src/lib/i18n.ts`, a menüké és hibáké `app/src-tauri/src/i18n.rs`. Minden szöveg
+  mindkét nyelven kell; ha egy hiányzik, a típusellenőrzés vagy a teszt jelzi.
+- **Arculat:** a logó és a színek szabályai a [perecix](https://github.com/gyorgyreti/perecix) tároló README-jében.
+- **Google-kliens:** a szinkronhoz szükséges OAuth-klienst az építéskor a `GOOGLE_CLIENT_JSON` környezeti változó adja
+  (GitHubon titkos beállítás), a kódban nincs benne. Enélkül a `google_client.json` a program adatmappájából töltődik be.
+- **Kiadás:** a verziószám átírása az `app/src-tauri/tauri.conf.json`-ban, az `app/package.json`-ban és a gyökér
+  `Cargo.toml`-ban, majd a **Release** munkafolyamat kézi indítása a `main` ágon. A `platform` bemenettel a Windows és a
+  macOS külön is kiadható.
+
+## Licenc
+
+MIT

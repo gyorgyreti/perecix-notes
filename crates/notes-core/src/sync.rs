@@ -1,6 +1,6 @@
-//! Összefésülés a Drive-on lévő `postit.json`-nal (format 1). Cetlinként a frissebb módosítás nyer, a
-//! tartalom és a közös megjelenés külön. A törlésre 90 napig emlékszünk, hogy egy másik gép ne hozza vissza.
-//! A fájl neve és szerkezete a régi Post-it programé: a két program ugyanazokat a cetliket látja.
+//! Merging with the `postit.json` on Drive (format 1). For each note the newer change wins, the content and the shared
+//! look separately. Deletions are remembered for 90 days, so that another computer does not bring them back.
+//! The file's name and structure are those of the old Post-it program: the two programs see the same notes.
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -69,7 +69,7 @@ impl Entry {
     }
 }
 
-/// A letöltött fájl ellenőrzése: csak az érvényes bejegyzések maradnak.
+/// Checks the downloaded file: only the valid entries are kept.
 pub fn parse_doc(bytes: &[u8]) -> Notes {
     let doc: Value = serde_json::from_slice(bytes).unwrap_or_default();
     let mut out = Notes::new();
@@ -107,7 +107,7 @@ pub fn build_doc(notes: &Notes, host: &str) -> Vec<u8> {
     json!({ "format": 1, "notes": notes, "saved_at": now(), "saved_on": host }).to_string().into_bytes()
 }
 
-/// Visszaadja az új közös állapotot és a helyben átveendő bejegyzéseket. Egyenlőségnél a távoli nyer.
+/// Returns the new shared state and the entries to be taken over locally. When equal, the remote one wins.
 pub fn merge(local: &Notes, remote: &Notes, now: f64) -> (Notes, Notes) {
     let cutoff = now - TOMBSTONE_SECS;
     let (mut out, mut to_local) = (Notes::new(), Notes::new());
@@ -144,25 +144,25 @@ pub struct RemoteFile {
     pub version: Option<String>,
 }
 
-/// A felhő műveletei; az appban a Google Drive, a tesztekben egy hamis.
+/// The cloud's operations; Google Drive in the app, a fake one in the tests.
 #[allow(async_fn_in_trait)]
 pub trait Drive {
     type Error;
     async fn list(&self) -> Result<Vec<RemoteFile>, Self::Error>;
     async fn download(&self, id: &str) -> Result<Vec<u8>, Self::Error>;
-    /// Meglévő fájl felülírása, vagy `None` esetén új létrehozása.
+    /// Overwrites an existing file, or creates a new one for `None`.
     async fn upload(&self, id: Option<&str>, body: Vec<u8>) -> Result<RemoteFile, Self::Error>;
     async fn delete(&self, id: &str) -> Result<(), Self::Error>;
 }
 
 pub struct Outcome {
-    /// Változott-e bármi, itt vagy a felhőben.
+    /// Whether anything has changed, here or in the cloud.
     pub changed: bool,
-    /// Ezeknek a cetliknek az ablakát frissíteni kell.
+    /// The windows of these notes have to be refreshed.
     pub refresh: Vec<String>,
 }
 
-/// Egy szinkronlépés. `dirty`: van-e feltöltetlen helyi változás; hiba esetén a hívó állítja vissza.
+/// One step of syncing. `dirty`: whether there is a local change not uploaded; on an error the caller sets it back.
 pub async fn sync_once<D: Drive>(drive: &D, store: &Mutex<Store>, dirty: &AtomicBool, host: &str) -> Result<Outcome, D::Error> {
     let files = drive.list().await?;
     let unchanged = files.len() == 1 && files[0].version.is_some() && files[0].version.as_deref() == store.lock().remote_version();
@@ -170,7 +170,7 @@ pub async fn sync_once<D: Drive>(drive: &D, store: &Mutex<Store>, dirty: &Atomic
         return Ok(Outcome { changed: false, refresh: Vec::new() });
     }
     dirty.store(false, Ordering::SeqCst);
-    // Ha két gép egyszerre hozta létre a fájlt, több is lehet: összefésüljük őket.
+    // If two computers created the file at the same time, there may be several: we merge them.
     let mut remote = Notes::new();
     for f in &files {
         let doc = parse_doc(&drive.download(&f.id).await?);

@@ -15,7 +15,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 
-/** Melyik cetlit mutassa a widget: kihelyezéskor, átállításkor, vagy ha a régi cetli elkészült. */
+/** Which note the widget should show: when it is placed, when it is changed, or if the old note is done. */
 class PickActivity : AppCompatActivity() {
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)

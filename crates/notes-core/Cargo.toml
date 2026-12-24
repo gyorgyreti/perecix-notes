@@ -3,7 +3,7 @@ name = "notes-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Perecix Notes: a cetlik adatai, tárolása, szinkronja és geometriája, felület nélkül"
+description = "Perecix Notes: the notes' data, storage, sync and geometry, without an interface"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

@@ -1,4 +1,4 @@
-//! Van-e a GitHub-kiadásban a mostaninál újabb APK. Külön fájl, hogy a tesztjei a gépen is lefussanak.
+//! Whether the GitHub release has a newer APK than the current one. A separate file, so that its tests run on a computer too.
 
 use serde::Serialize;
 
@@ -12,7 +12,7 @@ fn parse(v: &str) -> Vec<u64> {
     v.trim_start_matches('v').split(['.', '-']).take(3).map(|p| p.parse().unwrap_or(0)).collect()
 }
 
-/// A kiadás APK-ja, ha újabb a mostaninál. Egy kiadásban lehet, hogy csak asztali telepítő van.
+/// The release's APK, if it is newer than the current one. A release may have only desktop installers.
 pub fn newer_apk(release: &serde_json::Value, current: &str) -> Option<UpdateInfo> {
     let version = release["tag_name"].as_str()?.trim_start_matches('v').to_string();
     let apk = release["assets"].as_array()?.iter().find(|a| a["name"].as_str().is_some_and(|n| n.ends_with(".apk")))?;

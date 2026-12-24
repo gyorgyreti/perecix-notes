@@ -1,4 +1,4 @@
-//! Az asztali program indulása: cetliablakok, tálcaikon, gyorsbillentyűk, frissítés.
+//! The start of the desktop app: note windows, tray icon, hotkeys, update.
 
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
@@ -104,11 +104,11 @@ pub fn run() {
             commands::quit,
         ])
         .build(tauri::generate_context!())
-        .expect("a Perecix Notes nem indult el")
+        .expect("Perecix Notes did not start")
         .run(|_app, ev| match ev {
-            // Az ablakok bezárása nem lép ki: a program a tálcán fut tovább.
+            // Closing the windows does not quit: the app goes on running in the tray.
             tauri::RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
-            // Kattintás a Dock ikonjára.
+            // A click on the Dock icon.
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen { .. } => windows::open_main(_app, ""),
             _ => {}

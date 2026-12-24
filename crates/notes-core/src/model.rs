@@ -1,5 +1,5 @@
-//! Egy cetli mezői, alapértékei és az értékek ellenőrzése. A mezőnevek a régi Post-it programéi: a mentett
-//! fájlok és a Drive-on lévő `postit.json` így mindkét programmal olvasható.
+//! A note's fields, default values and the checking of values. The field names are those of the old Post-it program: this
+//! way both programs can read the saved files and the `postit.json` on Drive.
 
 use rand::Rng;
 use serde::{Deserialize, Serialize};
@@ -14,7 +14,7 @@ pub struct Note {
     pub id: String,
     pub text: String,
     pub color: String,
-    /// A cetli elforgatás nélküli bal felső sarka, logikai képpontban (lásd `geometry`).
+    /// The note's top left corner without rotation, in logical pixels (see `geometry`).
     pub x: Option<i32>,
     pub y: Option<i32>,
     pub w: i32,
@@ -25,10 +25,10 @@ pub struct Note {
     pub visible: bool,
     pub done: bool,
     pub font_size: i32,
-    /// A tartalom (szöveg, kész) és a közös megjelenés utolsó módosítása, külön.
+    /// Last change of the content (text, done) and of the shared look, separately.
     pub updated: f64,
     pub look_updated: f64,
-    /// Ki módosította utoljára (Google-fiók).
+    /// Who changed it last (Google account).
     pub by: String,
 }
 
@@ -55,7 +55,7 @@ impl Default for Note {
     }
 }
 
-/// Egy módosítás: csak a kitöltött mezők változnak, és már ellenőrzött értékek vannak benne.
+/// A change: only the filled fields change, and they hold values already checked.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Patch {
     pub text: Option<String>,
@@ -64,7 +64,7 @@ pub struct Patch {
     pub look: Look,
 }
 
-/// A megjelenés mezői. A hely (x, y) gépenként külön marad, a többi közös a gépek között.
+/// The fields of the look. The place (x, y) stays separate on each computer, the rest is shared between them.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Look {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -95,7 +95,7 @@ pub fn round1(v: f64) -> f64 {
     (v * 10.0).round() / 10.0
 }
 
-/// -180 és 180 fok közé.
+/// Between -180 and 180 degrees.
 pub fn normalize_angle(deg: f64) -> f64 {
     round1((deg + 180.0).rem_euclid(360.0) - 180.0)
 }
@@ -105,7 +105,7 @@ fn valid_color(s: &str) -> bool {
 }
 
 impl Look {
-    /// Csak az ismert mezőket veszi át, ésszerű értéktartományba szorítva.
+    /// Takes over only the known fields, limited to a reasonable range.
     pub fn clean(o: &Map<String, Value>) -> Self {
         Self {
             color: o.get("color").and_then(Value::as_str).filter(|s| valid_color(s)).map(str::to_lowercase),
@@ -134,7 +134,7 @@ impl Look {
         }
     }
 
-    /// A gépek között közös rész (a hely nélkül).
+    /// The part shared between the computers (without the place).
     pub fn shared(&self) -> Self {
         Self { x: None, y: None, ..self.clone() }
     }
@@ -180,7 +180,7 @@ impl Patch {
 }
 
 impl Note {
-    /// Egy mentett cetli beolvasása; ami hiányzik vagy hibás, az alapértéket kap.
+    /// Reads a saved note; what is missing or wrong gets its default value.
     pub fn from_value(v: &Value) -> Option<Self> {
         let o = v.as_object()?;
         let mut n = Note { id: o.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()).map(String::from).unwrap_or_else(new_id), ..Note::default() };
@@ -199,7 +199,7 @@ pub fn new_id() -> String {
     format!("{:08x}", rand::thread_rng().gen::<u32>())
 }
 
-/// Kis véletlen döntés (legalább 0,8 fok, hogy látszódjon): a valóságban sem áll egyik sem teljesen egyenesen.
+/// A small random tilt (at least 0.8 degrees, to be visible): in real life none of them is perfectly straight either.
 pub fn natural_tilt(limit: f64) -> f64 {
     let mut r = rand::thread_rng();
     let v = r.gen_range(0.8..limit);

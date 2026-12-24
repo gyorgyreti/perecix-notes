@@ -11,7 +11,7 @@ import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
 
-/** Egyetlen cetli a kezdőképernyőn, a saját alakjában, ✓ gombbal. */
+/** A single note on the home screen, in its own shape, with a ✓ button. */
 class NoteWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) = offMain { update(ctx, State.read(ctx), ids) }
 
@@ -28,7 +28,7 @@ class NoteWidget : AppWidgetProvider() {
 
         fun choose(ctx: Context, widget: Int, note: String) = prefs(ctx).edit().putString(widget.toString(), note).apply()
 
-        /** A cetli képe a kitételt megkérdező ablakba. */
+        /** The note's picture for the window that asks about putting it there. */
         internal fun preview(ctx: Context, id: String): RemoteViews? {
             val state = State.read(ctx)
             val note = state.notes.find { it.id == id } ?: return null

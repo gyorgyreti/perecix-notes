@@ -1,4 +1,4 @@
-//! Az alkalmazás közös állapota.
+//! The app's shared state.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,11 +20,11 @@ pub struct AppState {
     pub hidden_all: AtomicBool,
     pub sync: Sync,
     pub windows: Windows,
-    /// Melyik gyorsbillentyű nem foglalható le, mert egy másik program használja.
+    /// Which hotkey can't be reserved, because another program uses it.
     pub hotkeys_taken: Mutex<Vec<String>>,
 }
 
-/// Amit a főablak az állapotból lát.
+/// What the main window sees of the state.
 #[derive(Clone, Serialize)]
 pub struct Info {
     pub version: String,
@@ -70,13 +70,13 @@ pub fn info(app: &AppHandle) -> Info {
     }
 }
 
-/// Az állapot vagy a beállítások megváltoztak: a felületek és a tálca frissítése.
+/// The state or the settings have changed: refreshes the interfaces and the tray.
 pub fn info_changed(app: &AppHandle) {
     let _ = app.emit("info", info(app));
     crate::menus::refresh_tray(app);
 }
 
-/// Cetlik változtak: az ablakaik és a főablak listájának frissítése.
+/// Notes have changed: refreshes their windows and the main window's list.
 pub fn notes_changed(app: &AppHandle, ids: Vec<String>) {
     let st = app.state::<AppState>();
     for id in ids {

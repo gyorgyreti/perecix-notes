@@ -6,7 +6,7 @@
   import Paper from './Paper.svelte';
   import { INK, paperColor, textSize } from './paper';
 
-  // `note` nélkül új cetli: akkor jön létre, amikor az első betű belekerül.
+  // Without `note` it is a new note: it is created when the first letter goes into it.
   let { note, onBack, onMore }: { note: Note | null; onBack: () => void; onMore: (id: string) => void } = $props();
 
   const COLORS = ['yellow', 'pink', 'green', 'blue', 'orange', 'purple'] as const;
@@ -29,7 +29,7 @@
     clearTimeout(timer);
     timer = setTimeout(save, 350);
   }
-  /** Egymás után mentünk, hogy egy új cetli ne jöhessen létre kétszer. */
+  /** We save one after the other, so that a new note can't be created twice. */
   function save() {
     clearTimeout(timer);
     running = running.then(async () => {
@@ -44,7 +44,7 @@
     return running;
   }
 
-  // Egy másik gépen is írhatják: ami itt még nincs elmentve, az marad.
+  // It may be written on another computer too: what is not saved here yet stays.
   $effect(() => {
     if (!note || unsaved) return;
     if (note.text !== text) {
