@@ -258,6 +258,12 @@ def use():
     sh("input text 'Bread%sand%smilk'")
     wait("the typed text is saved", lambda: "Bread and milk" in notes())
     shot("writing")
+    sh("settings put system font_scale 1.15")  # the window has to stay the same, or Back would leave the app
+    settle()
+    find("Bread and milk")
+    sh("settings put system font_scale 1.0")
+    settle()
+    shot("after-another-font-size")
     back_to_board()
     find("Bread and milk")
     find("^New note$")
