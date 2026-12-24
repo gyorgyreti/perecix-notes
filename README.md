@@ -129,10 +129,10 @@ npx tauri build               # installer
 
 On Linux the app starts for development, but it is not supported.
 
-**Android:** the **Android installer** workflow builds the APK and tries it on an emulator
-(`.github/scripts/android-trial.py`). A release needs two secrets: `ANDROID_KEYSTORE` (the keystore in base64, with a key
-named `perecix-notes` in it) and `ANDROID_KEYSTORE_PASSWORD`. Without them the APK is left out of the release. Keep the key
-safe: Android does not install an update signed with another key.
+**Android:** the **Build** workflow makes the APK and tries it on an emulator (`.github/scripts/android-trial.py`). A
+release needs two secrets: `ANDROID_KEYSTORE` (the keystore in base64, with a key named `perecix-notes` in it) and
+`ANDROID_KEYSTORE_PASSWORD`. Keep the key safe: Android does not install an update signed with another key, so the
+**Release** workflow stops if the key is not that of the released APK.
 
 - **Texts:** the interface's are in `app/src/lib/i18n.ts`, those of the menus and errors in `app/src-tauri/src/i18n.rs`.
   Every text is needed in both languages; if one is missing, the type check or the test reports it. Everything else in the
@@ -142,9 +142,25 @@ safe: Android does not install an update signed with another key.
 - **Google client:** the OAuth client needed for syncing is given by the `GOOGLE_CLIENT_JSON` environment variable during
   the build (a secret on GitHub), it is not in the code. Without it, `google_client.json` is loaded from the app's data
   folder.
-- **Releasing:** change the version in `app/src-tauri/tauri.conf.json`, `app/package.json` and the root `Cargo.toml`, then
-  start the **Release** workflow by hand on the `main` branch. With the `platform` input Windows and macOS can be released
-  separately.
+
+### Releasing
+
+1. In the pull request, raise the version in `app/src-tauri/tauri.conf.json`, `app/package.json` and the root `Cargo.toml`
+   (and in the two lock files).
+2. The **Build** workflow makes and tries the installers of every system, side by side. Once it is green, merge.
+3. Push the tag `v<version>` on `main`. The **Release** workflow publishes the very files that Build has tried: it signs the
+   update packages, checks every signature, and looks whether installed copies are offered the update. Nothing is built
+   again, unless something else got to `main` in the meantime.
+
+**Which number goes up** (X.Y.Z): X if something people are used to stops working or their notes can no longer be opened by
+the version before; Y for a new feature; Z for fixes and for changes of texts.
+
+**How deep the trials go** depends on the files changed since the last release (`.github/scripts/scope.py`), as a Z version
+may be a corrected word and a corrected sync too:
+
+- only texts and translations: the installers are made and checked, and the app has to start on every system;
+- only the interface or only the phone's own screens: the trials of that part too;
+- anything else (saving, syncing, sign-in, the updater), a new X or Y, or if it cannot be told: every trial.
 
 ## Licence
 

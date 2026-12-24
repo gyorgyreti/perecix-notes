@@ -128,19 +128,35 @@ npx tauri build               # telepítő
 
 Linuxon a program fejlesztéshez elindul, de nem támogatott.
 
-**Android:** az APK-t az **Android installer** munkafolyamat építi, és emulátoron ki is próbálja
-(`.github/scripts/android-trial.py`). A kiadáshoz két titkos beállítás kell: `ANDROID_KEYSTORE` (a kulcstár base64-ben, a
-benne lévő kulcs neve `perecix-notes`) és `ANDROID_KEYSTORE_PASSWORD`. Enélkül a kiadásból az APK kimarad. A kulcsot
-őrizd meg: más kulccsal aláírt frissítést az Android nem telepít.
+**Android:** az APK-t a **Build** munkafolyamat építi, és emulátoron ki is próbálja (`.github/scripts/android-trial.py`).
+A kiadáshoz két titkos beállítás kell: `ANDROID_KEYSTORE` (a kulcstár base64-ben, a benne lévő kulcs neve `perecix-notes`)
+és `ANDROID_KEYSTORE_PASSWORD`. A kulcsot őrizd meg: más kulccsal aláírt frissítést az Android nem telepít, ezért a
+**Release** munkafolyamat megáll, ha a kulcs nem a már kiadott APK-é.
 
 - **Szövegek:** a felületé `app/src/lib/i18n.ts`, a menüké és hibáké `app/src-tauri/src/i18n.rs`. Minden szöveg
   mindkét nyelven kell; ha egy hiányzik, a típusellenőrzés vagy a teszt jelzi.
 - **Arculat:** a logó és a színek szabályai a [perecix](https://github.com/gyorgyreti/perecix) tároló README-jében.
 - **Google-kliens:** a szinkronhoz szükséges OAuth-klienst az építéskor a `GOOGLE_CLIENT_JSON` környezeti változó adja
   (GitHubon titkos beállítás), a kódban nincs benne. Enélkül a `google_client.json` a program adatmappájából töltődik be.
-- **Kiadás:** a verziószám átírása az `app/src-tauri/tauri.conf.json`-ban, az `app/package.json`-ban és a gyökér
-  `Cargo.toml`-ban, majd a **Release** munkafolyamat kézi indítása a `main` ágon. A `platform` bemenettel a Windows és a
-  macOS külön is kiadható.
+
+### Kiadás
+
+1. A pull requestben emeld a verziószámot az `app/src-tauri/tauri.conf.json`-ban, az `app/package.json`-ban és a gyökér
+   `Cargo.toml`-ban (és a két lock fájlban).
+2. A **Build** munkafolyamat minden rendszer telepítőjét egyszerre építi meg és próbálja ki. Ha zöld, olvaszd be.
+3. Told fel a `v<verzió>` címkét a `main` ágon. A **Release** munkafolyamat pontosan a kipróbált fájlokat adja ki: aláírja a
+   frissítőcsomagokat, ellenőriz minden aláírást, és megnézi, hogy a telepített programok megkapják-e a frissítést. Semmi
+   nem épül újra, kivéve, ha közben más is került a `main` ágra.
+
+**Melyik szám nő** (X.Y.Z): az X, ha valami megszokott dolog megszűnik, vagy a cetliket az előző verzió már nem tudja
+megnyitni; az Y új funkciónál; a Z javításnál és szövegváltozásnál.
+
+**Milyen mély a próba:** az utolsó kiadás óta változott fájlok döntik el (`.github/scripts/scope.py`), mert egy Z verzió
+lehet egy kijavított szó, de egy kijavított szinkron is:
+
+- csak szöveg és fordítás: elkészülnek és ellenőrzöttek a telepítők, és a programnak minden rendszeren el kell indulnia;
+- csak a felület vagy csak a telefon saját képernyői: ezek próbái is;
+- minden más (mentés, szinkron, bejelentkezés, frissítő), új X vagy Y, vagy ha nem dönthető el: minden próba.
 
 ## Licenc
 
