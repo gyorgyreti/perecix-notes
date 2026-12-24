@@ -1,7 +1,9 @@
 # Trial on a clean Windows: Perecix Notes is installed next to a running old Post-it that starts with the computer,
 # takes over the notes, then we try the notes with a real mouse and keyboard, and finally uninstall it.
+# Only for GitHub's machines: it writes into the folder where the notes are.
 param([string]$Setup, [string]$Shots)
 $ErrorActionPreference = "Stop"
+if ($env:GITHUB_ACTIONS -ne "true") { echo "only on GitHub's machines: it would overwrite the notes"; exit 1 }
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @"

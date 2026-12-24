@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ET
+from contextlib import closing
 from urllib.parse import parse_qs, urlencode, urlparse
 
 APK, SHOTS, PART = sys.argv[1:4]
@@ -25,7 +26,11 @@ eyes = None  # the screen reader that stays running
 
 
 def adb(*args, check=True, binary=False):
-    r = subprocess.run([ADB, *args], capture_output=True, timeout=60)
+    for _ in range(15):
+        r = subprocess.run([ADB, *args], capture_output=True, timeout=60)
+        if not re.search(rb"device offline|device '.*' not found", r.stderr):
+            break
+        time.sleep(1)  # the connection is lost for a moment: nothing has reached the phone, so it can be asked again
     if check and r.returncode:
         raise RuntimeError(f"adb {args}: {r.stderr.decode()}")
     return r.stdout if binary else r.stdout.decode(errors="replace")
@@ -52,7 +57,8 @@ def shot(name):
 def tool(name):
     """A program of the newest Android build tools."""
     folder = os.path.join(os.environ["ANDROID_HOME"], "build-tools")
-    return os.path.join(folder, max(os.listdir(folder), key=lambda v: [int(n) for n in re.findall(r"\d+", v)]), name)
+    path = os.path.join(folder, max(os.listdir(folder), key=lambda v: [int(n) for n in re.findall(r"\d+", v)]), name)
+    return path if os.path.exists(path) else path + ".bat"  # on Windows
 
 
 def reader():
@@ -199,7 +205,7 @@ def sign_in_address():
         if not os.path.exists(f"{d}/History"):
             return None
         try:
-            with sqlite3.connect(f"{d}/History") as db:
+            with closing(sqlite3.connect(f"{d}/History")) as db:  # Windows does not delete an open file
                 rows = db.execute("select url from urls where url like 'https://accounts.google.com/o/oauth2/v2/auth%' order by id desc").fetchall()
         except sqlite3.Error:
             return None
