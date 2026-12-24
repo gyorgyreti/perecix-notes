@@ -20,6 +20,7 @@ DATA = f"/data/data/{PKG}/notes"
 CHROME = "/data/data/com.android.chrome/app_chrome/Default"
 os.makedirs(SHOTS, exist_ok=True)
 count = 0
+began = time.time()
 eyes = None  # the screen reader that stays running
 
 
@@ -126,7 +127,7 @@ def wait(what, condition, seconds=20):
     end = time.time() + seconds
     while time.time() < end:
         if condition():
-            print("fine:", what, flush=True)
+            print(f"{time.time() - began:4.0f} s  fine: {what}", flush=True)
             return
         time.sleep(0.3)
     shot("error")
