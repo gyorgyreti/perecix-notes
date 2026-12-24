@@ -150,7 +150,9 @@ release needs two secrets: `ANDROID_KEYSTORE` (the keystore in base64, with a ke
 2. The **Build** workflow makes and tries the installers of every system, side by side. Once it is green, merge.
 3. Push the tag `v<version>` on `main`. The **Release** workflow publishes the very files that Build has tried: it signs the
    update packages, checks every signature, and looks whether installed copies are offered the update. Nothing is built
-   again, unless something else got to `main` in the meantime.
+   again, unless something else got to `main` in the meantime. If everything has passed but the Mac, which may wait long for
+   a free machine, the rest comes out after five minutes, and the Mac's files are added to the same release later; until
+   then Macs are not offered the update.
 
 **Which number goes up** (X.Y.Z): X if something people are used to stops working or their notes can no longer be opened by
 the version before; Y for a new feature; Z for fixes and for changes of texts.
