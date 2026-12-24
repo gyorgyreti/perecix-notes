@@ -4,15 +4,19 @@ widget's ✓ button when the app is not running too. Usage: android-trial.py <ap
 import json
 import os
 import re
+import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 import xml.etree.ElementTree as ET
+from urllib.parse import parse_qs, urlencode, urlparse
 
 APK, SHOTS = sys.argv[1], sys.argv[2]
 PKG = "hu.perecix.notes"
 ADB = os.path.join(os.environ["ANDROID_HOME"], "platform-tools", "adb")
 DATA = f"/data/data/{PKG}/notes"
+CHROME = "/data/data/com.android.chrome/app_chrome/Default"
 os.makedirs(SHOTS, exist_ok=True)
 count = 0
 
@@ -84,6 +88,55 @@ def running():
     return bool(sh(f"pidof {PKG}", check=False).strip())
 
 
+def in_front():
+    return PKG if re.search(rf"topResumedActivity.*{re.escape(PKG)}/", sh("dumpsys activity activities")) else ""
+
+
+def sign_in_address():
+    """The address the app opened in Chrome, from Chrome's own history (the emulator lets root read it)."""
+    with tempfile.TemporaryDirectory() as d:
+        for f in ("History", "History-journal", "History-wal"):
+            data = adb("exec-out", f"cat {CHROME}/{f} 2>/dev/null", check=False, binary=True)
+            if data:
+                with open(f"{d}/{f}", "wb") as out:
+                    out.write(data)
+        if not os.path.exists(f"{d}/History"):
+            return None
+        try:
+            with sqlite3.connect(f"{d}/History") as db:
+                rows = db.execute("select url from urls where url like 'https://accounts.google.com/o/oauth2/v2/auth%' order by id desc").fetchall()
+        except sqlite3.Error:
+            return None
+    return rows[0][0] if rows else None
+
+
+def sign_in(button, refused):
+    """The Google sign-in up to Google's answer: the browser comes back with a made-up code, the app has to come forward
+    by itself, and Google's refusal shows that it reached the network."""
+    sh("echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line")
+    sh("am set-debug-app --persistent com.android.chrome")
+    tap(button)
+    wait("the browser opened for the sign-in", lambda: not in_front())
+    wait("the sign-in's address is known", sign_in_address, 60)
+    q = parse_qs(urlparse(sign_in_address()).query)
+    # A user needs this long for the password and the second step; an app left alone is frozen by then.
+    time.sleep(75)
+    shot("google")
+    assert "SignInService" in sh(f"dumpsys activity services {PKG}"), "nothing keeps the app awake during the sign-in"
+    back = f"{q['redirect_uri'][0]}/?{urlencode({'state': q['state'][0], 'code': 'made-up'})}"
+    sh(f"am start -a android.intent.action.VIEW -d '{back}' com.android.chrome")
+    try:
+        wait("the app came forward by itself", in_front, 15)
+    except AssertionError:
+        # Chrome follows such a link by itself only after a touch on the page before it; then our page has a button.
+        tap("^Back to Perecix")
+        wait("the page's button brought the app forward", in_front, 15)
+    find(refused, 60)
+    print("fine: the app reached Google", flush=True)
+    shot("back-in-the-app")
+    wait("the service has stopped", lambda: "SignInService" not in sh(f"dumpsys activity services {PKG}"))
+
+
 def main():
     adb("root", check=False)
     time.sleep(3)
@@ -100,6 +153,8 @@ def main():
     start()
     find("Start without Google", 60)
     shot("first-start")
+    if os.environ.get("GOOGLE_CLIENT") == "true":
+        sign_in("^Sign in with Google$", "Google did not accept the sign-in")
     tap("Start without Google")
     find("I’m a note")
 

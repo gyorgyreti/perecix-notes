@@ -87,6 +87,8 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("e_update_install", "A frissítés nem sikerült.", "The update failed."),
     ("e_update_none", "Nincs elérhető frissítés.", "No update is available."),
     ("e_autostart", "Az automatikus indítás nem állítható be.", "Starting with the system could not be changed."),
+    ("signing_in", "Google-bejelentkezés folyamatban", "Signing in with Google"),
+    ("web_back", "Vissza a Perecix Notesba", "Back to Perecix Notes"),
     ("web_ok", "Bejelentkeztél. Ezt a lapot bezárhatod, a cetlijeid már szinkronizálódnak.", "You’re signed in. You can close this page, your notes are already syncing."),
     ("web_fail", "A bejelentkezés nem sikerült. Zárd be ezt a lapot, és próbáld újra a Perecix Notesban.", "Signing in failed. Close this page and try again in Perecix Notes."),
 ];

@@ -150,7 +150,9 @@ jobs:
           tail -50 emulator.log
           exit 1
 
-      - name: Use, widgets, notification
+      - name: Use, sign-in, widgets, notification
+        env:
+          GOOGLE_CLIENT: ${{ secrets.GOOGLE_CLIENT_JSON != '' }}
         run: python3 .github/scripts/android-trial.py out/*.apk screenshots
 
       - uses: actions/upload-artifact@v5

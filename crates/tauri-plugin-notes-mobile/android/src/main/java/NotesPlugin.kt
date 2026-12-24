@@ -115,6 +115,14 @@ class NotesPlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    /** Between `on` and off the app stays awake in the background too, so that the browser's answer gets here. */
+    @Command
+    fun signingIn(invoke: Invoke) {
+        val a = invoke.getArgs()
+        if (a.optBoolean("on")) SignInService.start(activity, a.optString("text")) else SignInService.stop(activity)
+        invoke.resolve()
+    }
+
     /** The system bars follow the app's theme. */
     @Command
     fun theme(invoke: Invoke) {

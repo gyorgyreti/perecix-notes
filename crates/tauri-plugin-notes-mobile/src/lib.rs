@@ -20,6 +20,12 @@ impl<R: Runtime> NotesMobile<R> {
         self.handle.run_mobile_plugin_async::<serde_json::Value>("refresh", ()).await.map_err(|e| e.to_string())?;
         Ok(())
     }
+
+    /// While the user signs in to Google in the browser, the app has to stay awake in the background.
+    pub fn signing_in(&self, _on: bool, _text: &str) {
+        #[cfg(target_os = "android")]
+        let _ = self.handle.run_mobile_plugin::<serde_json::Value>("signingIn", serde_json::json!({ "on": _on, "text": _text }));
+    }
 }
 
 pub trait NotesMobileExt<R: Runtime> {
