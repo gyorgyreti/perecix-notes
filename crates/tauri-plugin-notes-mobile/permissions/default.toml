@@ -2,4 +2,4 @@
 
 [default]
 description = "What the phone interface calls directly on the Kotlin side"
-permissions = ["allow-route", "allow-keyboard", "allow-notifications", "allow-theme", "allow-widget"]
+permissions = ["allow-route", "allow-keyboard", "allow-notifications", "allow-theme", "allow-widget", "allow-leave"]

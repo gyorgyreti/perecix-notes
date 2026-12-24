@@ -3,6 +3,7 @@
   import { api, phone, PALETTE, type Note } from '../lib/api';
   import { app, t } from '../lib/info.svelte';
   import Icon from '../lib/Icon.svelte';
+  import { onBack } from './back';
   import { paperColor } from './paper';
 
   let { note, onClose, onGone }: { note: Note; onClose: () => void; onGone: () => void } = $props();
@@ -46,6 +47,12 @@
     await api.remove(note.id);
     onGone();
   }
+
+  onBack(() => {
+    const open = asking;
+    asking = false;
+    return open;
+  });
 
   onMount(() => {
     dialog.showModal();

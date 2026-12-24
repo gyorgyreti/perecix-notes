@@ -116,6 +116,13 @@ class NotesPlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    /** Back on the first screen: the app goes to the background and stays as it is. */
+    @Command
+    fun leave(invoke: Invoke) {
+        activity.moveTaskToBack(true)
+        invoke.resolve()
+    }
+
     /** Between `on` and off the app stays awake in the background too, so that the browser's answer gets here. */
     @Command
     fun signingIn(invoke: Invoke) {
