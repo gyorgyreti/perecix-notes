@@ -1,5 +1,6 @@
 """Tries the Android app on an emulator with real touches: first start, writing, notification, widgets, and the
-widget's ✓ button when the app is not running too. Usage: android-trial.py <apk> <folder of the pictures>"""
+widget's ✓ button when the app is not running too. The parts don't need each other, so each can have an emulator of its
+own. Usage: android-trial.py <apk> <folder of the pictures> <start | sign-in | use>"""
 
 import json
 import os
@@ -12,7 +13,7 @@ import time
 import xml.etree.ElementTree as ET
 from urllib.parse import parse_qs, urlencode, urlparse
 
-APK, SHOTS = sys.argv[1], sys.argv[2]
+APK, SHOTS, PART = sys.argv[1:4]
 PKG = "hu.perecix.notes"
 ADB = os.path.join(os.environ["ANDROID_HOME"], "platform-tools", "adb")
 DATA = f"/data/data/{PKG}/notes"
@@ -164,27 +165,19 @@ def sign_in(button):
     shot("back-in-the-app")
 
 
-def main():
-    adb("root", check=False)
-    time.sleep(3)
-    adb("wait-for-device")
-    sh("settings put secure immersive_mode_confirmations confirmed")
-    for s in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
-        sh(f"settings put global {s} 0")
-    adb("install", APK)
-    # The widgets go to the second page of the home screen (the first one has the system's own date).
-    home = lambda: (sh("input keyevent HOME"), time.sleep(1.5), sh("input swipe 900 1200 150 1200 200"), time.sleep(1.5))
-    start = lambda: sh(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
+def home():
+    """The home screen's second page, where the widgets go (the first one has the system's own date)."""
+    sh("input keyevent HOME")
+    time.sleep(1.5)
+    sh("input swipe 900 1200 150 1200 200")
+    time.sleep(1.5)
 
-    # First start in English (the emulator's language), without Google.
-    start()
-    find("Start without Google", 60)
-    shot("first-start")
-    if os.environ.get("GOOGLE_CLIENT") == "true":
-        sign_in("^Sign in with Google$")
-    tap("Start without Google")
-    find("I’m a note")
 
+def start():
+    sh(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
+
+
+def use():
     # New note, typed with the phone's keyboard.
     tap("^New note$")
     time.sleep(1.5)
@@ -277,6 +270,28 @@ def main():
     home()
     time.sleep(3)
     shot("home-screen-night")
+
+
+def main():
+    adb("root", check=False)
+    time.sleep(3)
+    adb("wait-for-device")
+    sh("settings put secure immersive_mode_confirmations confirmed")
+    for s in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+        sh(f"settings put global {s} 0")
+    adb("install", APK)
+
+    # First start in English (the emulator's language), without Google.
+    start()
+    find("Start without Google", 60)
+    shot("first-start")
+    if PART == "sign-in" and os.environ.get("GOOGLE_CLIENT") == "true":
+        sign_in("^Sign in with Google$")
+    tap("Start without Google")
+    find("I’m a note")
+    shot("first-note")
+    if PART == "use":
+        use()
 
     crash = [l for l in sh("logcat -d -b crash").splitlines() if PKG in l]
     assert not crash, crash
