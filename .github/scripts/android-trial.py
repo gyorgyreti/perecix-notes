@@ -84,6 +84,17 @@ def wait(what, condition, seconds=20):
     raise AssertionError(what)
 
 
+def back_to_board():
+    """The first BACK closes the keyboard, the second one the note. Two at once may close the app instead."""
+    for _ in range(3):
+        sh("input keyevent BACK")
+        time.sleep(1.5)
+        if any(n.get("text") == "Settings" or n.get("content-desc") == "Settings" for n in nodes()):
+            return
+    shot("no-board")
+    raise AssertionError("BACK does not lead to the board")
+
+
 def running():
     return bool(sh(f"pidof {PKG}", check=False).strip())
 
@@ -165,8 +176,7 @@ def main():
     sh("input text 'Bread%sand%smilk'")
     wait("the typed text is saved", lambda: "Bread and milk" in notes())
     shot("writing")
-    sh("input keyevent BACK")  # the keyboard
-    sh("input keyevent BACK")  # the board
+    back_to_board()
     find("Bread and milk")
     find("^New note$")
     shot("board")
@@ -192,8 +202,7 @@ def main():
     time.sleep(1.5)
     sh("input text 'Dentist%sTuesday%s9:30'")
     wait("the second note is saved", lambda: "Dentist Tuesday 9:30" in notes())
-    sh("input keyevent BACK")
-    sh("input keyevent BACK")
+    back_to_board()
     tap("^Dentist", hold=900)
     tap("Put on home screen")
     shot("widget-question")
