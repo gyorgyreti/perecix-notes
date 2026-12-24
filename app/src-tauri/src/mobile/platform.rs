@@ -12,6 +12,8 @@ pub trait HostExt {
     fn st(&self) -> &'static AppState;
     fn send(&self, event: &str, payload: impl Serialize + Clone);
     fn open_url(&self, url: &str) -> Result<(), ()>;
+    fn signing_in(&self, on: bool);
+    fn return_scheme(&self) -> Option<&'static str>;
     fn device_name(&self) -> String;
     fn active(&self) -> bool;
 }
@@ -29,6 +31,17 @@ impl HostExt for Host {
     fn open_url(&self, url: &str) -> Result<(), ()> {
         use tauri_plugin_opener::OpenerExt;
         self.st().app().ok_or(())?.opener().open_url(url, None::<&str>).map_err(|_| ())
+    }
+    /// Android would freeze the app behind the browser: a short service keeps it awake during the sign-in.
+    fn signing_in(&self, on: bool) {
+        use tauri_plugin_notes_mobile::NotesMobileExt;
+        if let Some(app) = self.st().app() {
+            app.notes_mobile().signing_in(on, &self.st().tr("signing_in"));
+        }
+    }
+    /// Its pair is `ReturnActivity` in the plugin's manifest.
+    fn return_scheme(&self) -> Option<&'static str> {
+        Some("perecix-notes")
     }
     fn device_name(&self) -> String {
         "phone".into()

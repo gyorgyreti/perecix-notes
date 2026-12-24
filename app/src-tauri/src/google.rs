@@ -2,7 +2,7 @@
 //! (`drive.appdata`): the app sees nothing else of the Drive. The merge is in
 //! `notes_core::sync`. The desktop app and the phone both use this: what differs is in `platform::Host`.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -182,6 +182,42 @@ fn has_drive_scope(t: &TokenResp) -> bool {
     t.scope.split_whitespace().any(|s| s == SCOPE_DRIVE)
 }
 
+/// The code is good for one try, so only a request that never got out is sent again: right after the browser, Android
+/// may still keep the app off the network for a moment.
+async fn send_code(form: &[(&str, &str)]) -> Result<reqwest::Response, reqwest::Error> {
+    let until = Instant::now() + Duration::from_secs(if cfg!(mobile) { 60 } else { 0 });
+    loop {
+        match http().post(TOKEN_URL).form(form).send().await {
+            Err(e) if e.is_connect() && Instant::now() < until => tokio::time::sleep(Duration::from_secs(1)).await,
+            r => return r,
+        }
+    }
+}
+
+/// An Android link that opens the app; if the browser does not follow it by itself, it goes on to `fallback`.
+fn return_link(scheme: &str, fallback: Option<&str>) -> String {
+    let fallback = fallback.map(|f| format!("S.browser_fallback_url={};", url::form_urlencoded::byte_serialize(f.as_bytes()).collect::<String>())).unwrap_or_default();
+    format!("intent://signed-in#Intent;scheme={scheme};{fallback}end")
+}
+
+fn html(body: &str) -> String {
+    format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+}
+
+/// Shows the page with the button back to the app, if the browser did not go back to it by itself.
+async fn serve_page(listener: tokio::net::TcpListener, page: String) {
+    let _ = tokio::time::timeout(Duration::from_secs(120), async {
+        while let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = vec![0u8; 8192];
+            if let Ok(Ok(_)) = tokio::time::timeout(Duration::from_secs(5), sock.read(&mut buf)).await {
+                let _ = sock.write_all(page.as_bytes()).await;
+                let _ = sock.shutdown().await;
+            }
+        }
+    })
+    .await;
+}
+
 async fn authorize(app: &Host, c: &Client, hint: Option<&str>) -> Result<TokenResp, String> {
     let tr = |k: &str| app.st().tr(k);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.map_err(|e| e.to_string())?;
@@ -204,6 +240,15 @@ async fn authorize(app: &Host, c: &Client, hint: Option<&str>) -> Result<TokenRe
     if let Some(h) = hint {
         url.query_pairs_mut().append_pair("login_hint", h);
     }
+    if hint.is_some() {
+        // Android opens the browser only for an app in front, and the app is just coming back from the first round.
+        for _ in 0..50 {
+            if app.active() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    }
     app.open_url(url.as_str()).map_err(|_| tr("e_browser"))?;
     let code = tokio::time::timeout(Duration::from_secs(300), wait_for_code(app, listener, &state)).await.map_err(|_| tr("e_timeout"))??;
     let form = [
@@ -214,7 +259,7 @@ async fn authorize(app: &Host, c: &Client, hint: Option<&str>) -> Result<TokenRe
         ("grant_type", "authorization_code"),
         ("code_verifier", verifier.as_str()),
     ];
-    let resp = http().post(TOKEN_URL).form(&form).send().await.map_err(|_| tr("e_offline"))?;
+    let resp = send_code(&form).await.map_err(|_| tr("e_offline"))?;
     if !resp.status().is_success() {
         return Err(tr("e_login"));
     }
@@ -222,6 +267,18 @@ async fn authorize(app: &Host, c: &Client, hint: Option<&str>) -> Result<TokenRe
 }
 
 pub async fn login(app: &Host) -> Result<(), String> {
+    /// A sign-in left behind and started again: the last one to end lets the app sleep.
+    static OPEN: AtomicUsize = AtomicUsize::new(0);
+    OPEN.fetch_add(1, Ordering::SeqCst);
+    app.signing_in(true);
+    let result = sign_in(app).await;
+    if OPEN.fetch_sub(1, Ordering::SeqCst) == 1 {
+        app.signing_in(false);
+    }
+    result
+}
+
+async fn sign_in(app: &Host) -> Result<(), String> {
     let st = app.st();
     let c = client(app).ok_or_else(|| st.tr("e_no_client"))?;
     let mut tok = authorize(app, &c, None).await?;
@@ -284,6 +341,7 @@ fn callback(request: &str, expected_state: &str) -> Option<Result<String, String
 
 async fn wait_for_code(app: &Host, listener: tokio::net::TcpListener, state: &str) -> Result<String, String> {
     let st = app.st();
+    let here = listener.local_addr().map_err(|e| e.to_string())?;
     loop {
         let (mut sock, _) = listener.accept().await.map_err(|e| e.to_string())?;
         let mut buf = vec![0u8; 8192];
@@ -294,13 +352,21 @@ async fn wait_for_code(app: &Host, listener: tokio::net::TcpListener, state: &st
         };
         let msg = st.tr(if result.is_ok() { "web_ok" } else { "web_fail" });
         let lang = st.lang().code();
+        let button = app.return_scheme().map(|s| format!("<p style=\"margin-top:28px\"><a href=\"{}\" style=\"display:inline-block;padding:12px 20px;border-radius:12px;background:#1fa971;color:#fff;text-decoration:none\">{}</a></p>", return_link(s, None), st.tr("web_back"))).unwrap_or_default();
         let body = format!(
-            "<!doctype html><html lang={lang}><meta charset=utf-8><meta name=color-scheme content=\"light dark\"><title>Perecix Notes</title>\
-             <body style=\"font:17px/1.5 system-ui;max-width:34em;margin:18vh auto;padding:0 24px\"><p style=\"font-size:22px\"><b>Perecix</b> Notes</p><p>{msg}</p></body></html>"
+            "<!doctype html><html lang={lang}><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><meta name=color-scheme content=\"light dark\"><title>Perecix Notes</title>\
+             <body style=\"font:17px/1.5 system-ui;max-width:34em;margin:18vh auto;padding:0 24px\"><p style=\"font-size:22px\"><b>Perecix</b> Notes</p><p>{msg}</p>{button}</body></html>"
         );
-        let head = format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
-        let _ = sock.write_all((head + &body).as_bytes()).await;
-        let _ = sock.shutdown().await;
+        let page = html(&body);
+        if let Some(scheme) = app.return_scheme() {
+            let link = return_link(scheme, Some(&format!("http://{here}/signed-in")));
+            let _ = sock.write_all(format!("HTTP/1.1 302 Found\r\nLocation: {link}\r\nCache-Control: no-store\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes()).await;
+            let _ = sock.shutdown().await;
+            tauri::async_runtime::spawn(serve_page(listener, page));
+        } else {
+            let _ = sock.write_all(page.as_bytes()).await;
+            let _ = sock.shutdown().await;
+        }
         return result.map_err(|e| st.tr(if e == "access_denied" { "e_denied" } else { "e_login" }));
     }
 }
@@ -494,6 +560,15 @@ mod tests {
         assert_eq!(callback(&req("state=mas&code=x"), "s"), None);
         assert_eq!(callback(&req("code=x"), "s"), None);
         assert_eq!(callback("GET /favicon.ico HTTP/1.1", "s"), None);
+    }
+
+    #[test]
+    fn the_link_back_opens_the_app() {
+        assert_eq!(return_link("perecix-notes", None), "intent://signed-in#Intent;scheme=perecix-notes;end");
+        assert_eq!(
+            return_link("perecix-notes", Some("http://127.0.0.1:5/signed-in")),
+            "intent://signed-in#Intent;scheme=perecix-notes;S.browser_fallback_url=http%3A%2F%2F127.0.0.1%3A5%2Fsigned-in;end"
+        );
     }
 
     #[test]

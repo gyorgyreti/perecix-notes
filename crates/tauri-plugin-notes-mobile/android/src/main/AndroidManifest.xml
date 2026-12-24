@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
   <!-- The notes may be in Android's own backup, the Google sign-in may not. -->
@@ -63,5 +64,27 @@
         <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
       </intent-filter>
     </receiver>
+
+    <!-- Keeps the app awake while the user signs in to Google in the browser. -->
+    <service
+      android:name=".SignInService"
+      android:exported="false"
+      android:foregroundServiceType="shortService" />
+
+    <!-- perecix-notes://signed-in: the browser gives the user back to the app with this. -->
+    <activity
+      android:name=".ReturnActivity"
+      android:exported="true"
+      android:excludeFromRecents="true"
+      android:noHistory="true"
+      android:taskAffinity=""
+      android:theme="@android:style/Theme.NoDisplay">
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="perecix-notes" android:host="signed-in" />
+      </intent-filter>
+    </activity>
   </application>
 </manifest>
