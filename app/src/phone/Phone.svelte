@@ -10,9 +10,9 @@
   import Setup from './Setup.svelte';
   import Sheet from './Sheet.svelte';
   import Start from './Start.svelte';
+  import { handleBack, onBack } from './back';
   import { columns } from './paper';
 
-  // The screens live in the history, so the phone's back button works well by itself.
   let route = $state('');
   let more = $state('');
   let visit = $state(0);
@@ -36,17 +36,32 @@
   const starting = $derived(!app.info.settings.started && sync !== null && !sync.signed_in && !sync.need_relogin);
 
   type Place = { route: string; more: string };
-  function show(p: Partial<Place> | null) {
-    if ((p?.route ?? '') !== route) visit++;
-    route = p?.route ?? '';
-    more = p?.more ?? '';
+  function show(p: Place) {
+    if (p.route !== route) visit++;
+    route = p.route;
+    more = p.more;
   }
+  // The open screens, the board first.
+  let places: Place[] = [{ route: '', more: '' }];
   function go(to: string, sheet = '') {
-    const p = { route: to, more: sheet };
-    history.pushState(p, '');
-    show(p);
+    places.push({ route: to, more: sheet });
+    show(places[places.length - 1]);
   }
-  const back = () => history.back();
+  function back(steps = 1) {
+    places = places.slice(0, Math.max(1, places.length - steps));
+    show(places[places.length - 1]);
+  }
+  onBack(() => {
+    if (places.length > 1) back();
+    else if (searching) stopSearch();
+    else if (tab === 'done') tab = 'notes';
+    else return false;
+    return true;
+  });
+  function stopSearch() {
+    searching = false;
+    query = '';
+  }
 
   const load = async () => (notes = await api.notes());
 
@@ -56,10 +71,9 @@
     if (to == null) return;
     await load();
     if (to.startsWith('note/') && !byId(to.slice(5))) return;
-    if (route || more) {
-      history.replaceState({ route: to, more: '' }, '');
-      show({ route: to });
-    } else if (to) go(to);
+    places = [places[0]];
+    if (to) go(to);
+    else back(0);
   }
 
   async function install() {
@@ -72,9 +86,7 @@
   });
 
   onMount(() => {
-    history.replaceState({ route: '', more: '' }, '');
-    const pop = (e: PopStateEvent) => show(e.state);
-    addEventListener('popstate', pop);
+    handleBack();
     load().then(followLink);
     api.sync().then((s) => (sync = s));
     api.updatePending().then((u) => (update = u));
@@ -82,7 +94,6 @@
     const off = on({ notes: load, sync: (s) => (sync = s), update: (u) => (update = u) });
     return () => {
       off();
-      removeEventListener('popstate', pop);
       link.then((l) => l.unregister());
     };
   });
@@ -92,16 +103,16 @@
   {#if starting}
     <Start {sync} />
   {:else if route === 'settings'}
-    <Setup {sync} onBack={back} />
+    <Setup {sync} onBack={() => back()} />
   {:else if route === 'new' || editing}
-    {#key visit}<Edit note={editing} onBack={back} onMore={(id) => { if (route === 'new') history.replaceState({ route: `note/${id}`, more: '' }, ''); go(`note/${id}`, id); }} />{/key}
+    {#key visit}<Edit note={editing} onBack={() => back()} onMore={(id) => { if (route === 'new') places[places.length - 1] = { route: `note/${id}`, more: '' }; go(`note/${id}`, id); }} />{/key}
   {:else}
     <div class="board">
       <header>
         {#if searching}
           <!-- svelte-ignore a11y_autofocus -->
           <input type="search" autofocus placeholder={t('search')} aria-label={t('search')} bind:value={query} />
-          <button class="round" aria-label={t('cancel')} onclick={() => { searching = false; query = ''; }}><Icon name="x" size={22} /></button>
+          <button class="round" aria-label={t('cancel')} onclick={stopSearch}><Icon name="x" size={22} /></button>
         {:else}
           <h1><Logo size={21} /></h1>
           <button class="round" aria-label={t('search')} onclick={() => (searching = true)}><Icon name="search" size={22} /></button>
@@ -131,11 +142,10 @@
   {#if sheetNote}
     <Sheet
       note={sheetNote}
-      onClose={back}
+      onClose={() => back()}
       onGone={() => {
         // The note's page closes too if it was opened from there: the board comes in place of a done or deleted note.
-        if (route) history.go(-2);
-        else back();
+        back(route ? 2 : 1);
       }}
     />
   {/if}

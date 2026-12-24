@@ -97,6 +97,8 @@ export const phone = {
   onRoute: (f: () => void) => addPluginListener('notes-mobile', 'route', f),
   keyboard: () => invoke<void>('plugin:notes-mobile|keyboard'),
   notifications: () => invoke<{ allowed: boolean }>('plugin:notes-mobile|notifications').then((r) => r.allowed),
+  /** The app goes to the background, as with the Home button. */
+  leave: () => invoke<void>('plugin:notes-mobile|leave'),
   /** False if the home screen does not let the app place a widget. */
   widget: (id = '') => invoke<{ asked: boolean }>('plugin:notes-mobile|widget', { id }).then((r) => r.asked),
   theme: (dark: boolean, color: string) => invoke<void>('plugin:notes-mobile|theme', { dark, color }),

@@ -95,6 +95,21 @@ def back_to_board():
     raise AssertionError("BACK does not lead to the board")
 
 
+def press_back(what, there, gone=None):
+    """The phone's Back: one step inside the app. With the keyboard open, the first one only closes that."""
+    if "mInputShown=true" in sh("dumpsys input_method"):
+        sh("input keyevent BACK")
+        time.sleep(1.5)
+    sh("input keyevent BACK")
+    time.sleep(1.5)
+    shot("back")
+    wait(f"Back: {what}", lambda: in_front() and visible(there) and not (gone and visible(gone)), 10)
+
+
+def visible(text):
+    return any(re.search(text, n.get("text", "")) or re.search(text, n.get("content-desc", "")) for n in nodes())
+
+
 def running():
     return bool(sh(f"pidof {PKG}", check=False).strip())
 
@@ -181,6 +196,22 @@ def main():
     find("^New note$")
     shot("board")
 
+    # The phone's Back: one step at a time, and out of the app only from the board.
+    tap("^Bread and milk$", hold=900)
+    find("Keep in front")
+    tap("^Delete$")
+    press_back("from the question to the note's sheet", "Keep in front")
+    press_back("the note's sheet closes", "^New note$", "Keep in front")
+    tap("^Settings$")
+    find("Put all notes on the home screen")
+    press_back("from the settings to the board", "^New note$", "Put all notes on the home screen")
+    sh("input keyevent BACK")
+    wait("Back on the board leaves the app", lambda: not in_front(), 10)
+    assert running(), "Back stopped the app"
+    start()
+    find("^Bread and milk$")
+    shot("opened-again")
+
     # "Keep in front": asking for permission, notification, "Done" on the notification.
     tap("^Bread and milk$", hold=900)
     find("Keep in front")
@@ -214,6 +245,13 @@ def main():
     home()
     time.sleep(3)
     shot("home-screen")
+
+    # Opened from a widget there was no touch in the app yet: Back still leads to the board.
+    tap("^Dentist")
+    wait("the widget opened the note", in_front)
+    find("^Notes$")
+    press_back("from a note opened by a widget to the board", "^New note$")
+    home()
 
     # The ✓ on the widget works even if the app is not running.
     wait("the app has stopped", lambda: (sh(f"am kill {PKG}"), time.sleep(1), not running())[-1])

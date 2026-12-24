@@ -2,6 +2,7 @@
   import { api, errText, phone, type Settings, type SyncStatus } from '../lib/api';
   import { app, t } from '../lib/info.svelte';
   import Icon from '../lib/Icon.svelte';
+  import { onBack as onPhoneBack } from './back';
 
   let { sync, onBack }: { sync: SyncStatus | null; onBack: () => void } = $props();
 
@@ -10,6 +11,11 @@
   let message = $state('');
   let busy = $state('');
   let askLogout = $state(false);
+  onPhoneBack(() => {
+    const open = askLogout;
+    askLogout = false;
+    return open;
+  });
   let now = $state(Date.now() / 1000);
   $effect(() => {
     void sync;
