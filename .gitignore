@@ -10,3 +10,4 @@ google_token.json
 *.key
 
 .DS_Store
+__pycache__/

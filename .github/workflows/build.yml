@@ -36,11 +36,15 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: write   # without it the draft of build-here.sh can't be seen; a pull request from a fork never gets it
+      actions: read
     outputs:
       key: ${{ steps.plan.outputs.key }}
       build: ${{ steps.plan.outputs.build }}
       depth: ${{ steps.plan.outputs.depth }}
       android: ${{ steps.plan.outputs.android }}
+      here: ${{ steps.plan.outputs.here }}
     steps:
       - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
@@ -61,6 +65,10 @@ jobs:
             fi ;;
           esac
           echo "build=$build" >> "$GITHUB_OUTPUT"
+          # is our own Mac working on it?
+          if [ -z "$FULL" ] && gh release view "local-$key" > /dev/null 2>&1; then
+            echo "here=yes" >> "$GITHUB_OUTPUT"; echo "::notice title=Our own Mac::the Mac's installer and the APK come from there"
+          fi
 
   tests:
     needs: plan
@@ -117,7 +125,7 @@ jobs:
   # One installer for both kinds of Mac. It is made on an Intel one: the Apple silicon machines may keep us waiting for hours.
   macos:
     needs: plan
-    if: needs.plan.outputs.build == 'yes'
+    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here != 'yes'
     runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
@@ -132,27 +140,8 @@ jobs:
         env:
           GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
         run: |
-          [ -n "$GOOGLE_CLIENT_JSON" ] || { echo "::error title=Google client::the GOOGLE_CLIENT_JSON secret is missing"; exit 1; }
-          (cd app && npm ci && npm run build)
-          # "tauri build" makes the two kinds one after the other. Side by side they take little longer than one: the last step
-          # of each uses a single processor core.
-          export MACOSX_DEPLOYMENT_TARGET=$(jq -r .bundle.macOS.minimumSystemVersion app/src-tauri/tauri.conf.json)
-          cargo build --release -p perecix-notes --bins --features tauri/custom-protocol --target aarch64-apple-darwin --target x86_64-apple-darwin
-          both=target/universal-apple-darwin/release; mkdir -p $both
-          lipo -create -output $both/perecix-notes target/{aarch64,x86_64}-apple-darwin/release/perecix-notes
-          for kind in arm64 x86_64; do
-            [ "$(otool -arch $kind -l $both/perecix-notes | awk '$1 == "minos" || ($1 == "version" && v) {print $2; exit} /LC_VERSION_MIN_MACOSX/ {v=1}')" = "$MACOSX_DEPLOYMENT_TARGET" ] || { echo "::error title=macOS::the $kind part does not start on macOS $MACOSX_DEPLOYMENT_TARGET"; exit 1; }
-          done
-          cd app
-          # now and then macOS does not let go of the disk image ("Resource busy"): only the packing is tried again
-          for i in 1 2 3; do
-            npx tauri bundle --target universal-apple-darwin --bundles app,dmg && exit 0
-            hdiutil info | awk '/^\/dev\/disk[0-9]+[ \t]/ {print $1}' | xargs -n1 hdiutil detach -force || true
-            rm -f ../target/universal-apple-darwin/release/bundle/macos/rw.*.dmg; sleep 10
-          done
-          exit 1
-      - name: The package installed copies update from
-        run: COPYFILE_DISABLE=1 tar -czf "target/Perecix Notes_universal.app.tar.gz" -C target/universal-apple-darwin/release/bundle/macos "Perecix Notes.app"
+          (cd app && npm ci)
+          .github/scripts/mac-installer.sh
       - uses: actions/upload-artifact@v5
         with:
           name: Perecix-Notes-mac
@@ -163,55 +152,23 @@ jobs:
       - name: Tests
         run: cargo test --workspace
 
-      # Moves over from the installed old program's data folder and LaunchAgent.
       - name: Moving over from the old Post-it program and trial start
-        run: |
-          fail() { screencapture -x screenshots/error.png || true; echo "::error title=Trial::$1"; exit 1; }
-          mkdir -p screenshots
-          OLD="$HOME/Library/Application Support/Post-it"; NEW="$HOME/Library/Application Support/Perecix Notes"
-          AGENT="$HOME/Library/LaunchAgents/hu.postit.app.plist"
-          lipo -archs target/universal-apple-darwin/release/perecix-notes | grep arm64 | grep x86_64 || fail "it was not built for both processor types"
-          mkdir -p "$OLD" "$(dirname "$AGENT")"
-          cp crates/notes-core/tests-data/post-it-13/{notes,sync,settings}*.json "$OLD/"
-          BEFORE=$(cat "$OLD"/*.json | shasum)
-          printf '<?xml version="1.0"?><plist version="1.0"><dict><key>Label</key><string>hu.postit.app</string><key>ProgramArguments</key><array><string>/usr/bin/true</string></array></dict></plist>' > "$AGENT"
-          APP=$(ls -d target/universal-apple-darwin/release/bundle/macos/*.app | head -1)
-          "$APP/Contents/MacOS/perecix-notes" & PID=$!
-          sleep 15
-          kill -0 $PID 2>/dev/null || fail "the app has quit"
-          screencapture -x screenshots/start.png || true
-          grep -q helyi "$NEW/notes.json" || fail "the old notes were not taken over"
-          [ "$(cat "$OLD"/*.json | shasum)" = "$BEFORE" ] || fail "the old files have changed"
-          [ ! -e "$AGENT" ] || fail "the old program still starts with the computer"
-          ls "$HOME/Library/LaunchAgents"; grep -l perecix-notes "$HOME"/Library/LaunchAgents/*.plist || fail "the automatic start was not taken over"
-          swift - $PID <<'S' || fail "the note's window is not visible"
-          import CoreGraphics
-          let pid = Int(CommandLine.arguments[1])!
-          let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
-          let own = all.filter { $0["kCGWindowOwnerPID"] as? Int == pid }
-          own.forEach { print($0["kCGWindowLayer"]!, $0["kCGWindowBounds"]!) }
-          // At least one note in the layer above the other windows, and the main window.
-          exit(own.contains { ($0["kCGWindowLayer"] as! Int) > 0 && (($0["kCGWindowBounds"] as! [String: Any])["Height"] as! Double) > 100 } && own.contains { ($0["kCGWindowLayer"] as! Int) == 0 } ? 0 : 1)
-          S
-          echo "::notice title=Trial (macOS)::it has started, the old notes and the automatic start were taken over"
-          kill $PID || true
+        run: .github/scripts/mac-trial.sh target/*.app.tar.gz
 
       - uses: actions/upload-artifact@v5
         if: always()
         with: { name: screenshots-macos, path: screenshots }
 
-  # Signed with the ANDROID_KEYSTORE secret if it is set, so it installs over the old version on the phone; without it, with
-  # a new throwaway key for each run, only good for trying out: release.yml does not let that out.
   android:
     needs: plan
-    if: needs.plan.outputs.build == 'yes'
+    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here != 'yes'
     strategy:
       fail-fast: false
       matrix:
         include:
           # The emulator is x86, phones are ARM: the same release build in separate packages.
-          - { name: phone, targets: "aarch64-linux-android,armv7-linux-androideabi", args: "--target aarch64 --target armv7" }
-          - { name: emulator, targets: x86_64-linux-android, args: "--target x86_64" }
+          - { name: phone, targets: "aarch64-linux-android,armv7-linux-androideabi", kinds: aarch64 armv7 }
+          - { name: emulator, targets: x86_64-linux-android, kinds: x86_64 }
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -234,17 +191,13 @@ jobs:
           key: gradle-${{ hashFiles('app/package-lock.json', 'crates/tauri-plugin-notes-mobile/android/build.gradle.kts') }}
           restore-keys: gradle-
       - name: APK
-        working-directory: app
         env:
           GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
         run: |
-          mkdir -p ~/.gradle/init.d && cp ../.github/scripts/maven-mirror.init.gradle ~/.gradle/init.d/
+          mkdir -p ~/.gradle/init.d && cp .github/scripts/maven-mirror.init.gradle ~/.gradle/init.d/
           export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          npm ci
-          npx tauri android init --ci
-          cp -r src-tauri/icons/android/* src-tauri/gen/android/app/src/main/res/
-          rm -f src-tauri/gen/android/app/src/main/res/drawable*/ic_launcher_*.xml
-          npx tauri android build --apk ${{ matrix.args }} --ci
+          (cd app && npm ci)
+          .github/scripts/android-apk.sh unsigned.apk ${{ matrix.kinds }}
       - uses: actions/cache/save@v4
         if: github.ref == 'refs/heads/main' && matrix.name == 'phone' && steps.gradle.outputs.cache-hit != 'true'
         with:
@@ -252,33 +205,10 @@ jobs:
           key: ${{ steps.gradle.outputs.cache-primary-key }}
 
       - name: Signing
-        env:
+        env: &keystore
           ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: |
-          set -e
-          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          apk=$(find app/src-tauri/gen/android/app/build/outputs/apk -name '*-unsigned.apk' | head -1)
-          [ -n "$apk" ] || { echo "::error title=APK::there is no unsigned APK"; exit 1; }
-          ks="$RUNNER_TEMP/ks.jks"
-          trap 'rm -f "$ks"' EXIT
-          name=perecix-notes
-          if [ -n "$ANDROID_KEYSTORE" ]; then
-            echo "$ANDROID_KEYSTORE" | base64 -d > "$ks"
-            export KS_PASS="$ANDROID_KEYSTORE_PASSWORD"
-          else
-            echo "::warning title=Signing::no ANDROID_KEYSTORE, signed with a throwaway key"
-            export KS_PASS=throwaway-key
-            name=perecix-notes-trial
-            keytool -genkeypair -keystore "$ks" -storepass "$KS_PASS" -keypass "$KS_PASS" -alias perecix-notes \
-              -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Perecix Notes"
-          fi
-          version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
-          mkdir -p out
-          "$bt/zipalign" -f -p 4 "$apk" aligned.apk
-          "$bt/apksigner" sign --ks "$ks" --ks-pass env:KS_PASS --ks-key-alias perecix-notes --out "out/$name-$version.apk" aligned.apk
-          "$bt/apksigner" verify "out/$name-$version.apk"
-          ls -la out
+        run: .github/scripts/sign-apk.sh unsigned.apk out
 
       - uses: actions/upload-artifact@v5
         with: { name: "Perecix-Notes-android-${{ matrix.name }}", path: "out/*.apk", if-no-files-found: error }
@@ -327,10 +257,59 @@ jobs:
         if: always()
         with: { name: "screenshots-android-${{ matrix.part }}", path: screenshots }
 
+  # What our own Mac has made and tried (build-here.sh). The APK gets its signature here: that computer has no signing key.
+  from-our-mac:
+    needs: plan
+    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      DRAFT: local-${{ needs.plan.outputs.key }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Wait for it
+        run: |
+          until gh release download "$DRAFT" --pattern ready.json --dir mac 2> /dev/null; do
+            gh release view "$DRAFT" > /dev/null || { echo "::error title=Our own Mac::it has given up. Run all the jobs again, and GitHub makes everything"; exit 1; }
+            sleep 5
+          done
+          gh release download "$DRAFT" --dir mac --clobber
+          cat mac/ready.json
+          jq -e --argjson wanted '${{ needs.plan.outputs.android }}' '$wanted - .android == []' mac/ready.json || { echo "::error title=Our own Mac::it has not made every trial wanted here: ${{ join(fromJSON(needs.plan.outputs.android)) }}"; exit 1; }
+          mkdir package && mv mac/*.dmg mac/*.app.tar.gz package/
+      - name: Signing
+        env: *keystore
+        run: .github/scripts/sign-apk.sh mac/unsigned.apk out
+      - uses: actions/upload-artifact@v5
+        with: { name: Perecix-Notes-mac, path: package/*, if-no-files-found: error }
+      - uses: actions/upload-artifact@v5
+        with: { name: Perecix-Notes-android-phone, path: "out/*.apk", if-no-files-found: error }
+      - run: gh release delete "$DRAFT" --yes
+
+  macos-trial:
+    needs: [plan, from-our-mac]
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: Perecix-Notes-mac, path: package }
+      - name: Moving over from the old Post-it program and trial start
+        run: |
+          hdiutil verify -quiet package/*.dmg
+          .github/scripts/mac-trial.sh package/*.app.tar.gz
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: screenshots-macos, path: screenshots }
+
   # Everything has passed but the Mac, which may have to wait long for a machine: a release can come out without it, and gets
   # the Mac's files later.
   tested-without-mac:
-    needs: [plan, tests, windows, android, android-trial]
+    needs: [plan, tests, windows, android, android-trial, from-our-mac]
+    if: ${{ !cancelled() && needs.tests.result == 'success' && needs.windows.result == 'success' && (needs.android-trial.result == 'success' && needs.android.result == 'success' || needs.from-our-mac.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -340,7 +319,8 @@ jobs:
 
   # Everything has passed: from now on this content can be released.
   tested:
-    needs: [plan, tests, windows, macos, android, android-trial]
+    needs: [plan, tests, windows, macos, android, android-trial, from-our-mac, macos-trial]
+    if: ${{ !cancelled() && needs.tests.result == 'success' && needs.windows.result == 'success' && (needs.macos.result == 'success' && needs.android.result == 'success' && needs.android-trial.result == 'success' || needs.macos-trial.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
