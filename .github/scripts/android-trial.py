@@ -20,6 +20,8 @@ DATA = f"/data/data/{PKG}/notes"
 CHROME = "/data/data/com.android.chrome/app_chrome/Default"
 os.makedirs(SHOTS, exist_ok=True)
 count = 0
+began = time.time()
+eyes = None  # the screen reader that stays running
 
 
 def adb(*args, check=True, binary=False):
@@ -30,6 +32,13 @@ def adb(*args, check=True, binary=False):
 
 
 def sh(cmd, check=True):
+    if check and cmd.startswith("dumpsys"):  # a busy phone now and then drops a question: that is not the app's fault
+        for _ in range(2):
+            try:
+                return adb("shell", cmd)
+            except RuntimeError as e:
+                print("asked again:", e, flush=True)
+                time.sleep(1)
     return adb("shell", cmd, check=check)
 
 
@@ -40,13 +49,53 @@ def shot(name):
         f.write(adb("exec-out", "screencap", "-p", binary=True))
 
 
-def nodes():
-    sh("uiautomator dump /sdcard/ui.xml", check=False)
-    raw = sh("cat /sdcard/ui.xml", check=False)
+def tool(name):
+    """A program of the newest Android build tools."""
+    folder = os.path.join(os.environ["ANDROID_HOME"], "build-tools")
+    return os.path.join(folder, max(os.listdir(folder), key=lambda v: [int(n) for n in re.findall(r"\d+", v)]), name)
+
+
+def reader():
+    """Screen.java on the phone: "uiautomator dump" would start again for every look, over two seconds each time."""
+    platforms = os.path.join(os.environ["ANDROID_HOME"], "platforms")
+    android = os.path.join(platforms, max(os.listdir(platforms), key=lambda v: [int(n) for n in re.findall(r"\d+", v)]), "android.jar")
+    with tempfile.TemporaryDirectory() as d:
+        subprocess.run(["javac", "-nowarn", "--release", "11", "-cp", android, "-d", d, os.path.join(os.path.dirname(os.path.abspath(__file__)), "Screen.java")], check=True, capture_output=True)
+        subprocess.run([tool("d8"), "--min-api", "34", "--lib", android, "--output", d, f"{d}/Screen.class"], check=True, capture_output=True)
+        adb("push", f"{d}/classes.dex", "/data/local/tmp/screen.dex")
+
+
+def look(calm=300):
+    """The screen's XML, once nothing has moved on it for so many milliseconds."""
+    global eyes
+    for _ in range(3):  # it ends when the phone restarts
+        if not eyes or eyes.poll() is not None:
+            eyes = subprocess.Popen([ADB, "shell", "-T", "CLASSPATH=/system/framework/uiautomator.jar:/data/local/tmp/screen.dex app_process /system/bin Screen"],
+                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        try:
+            eyes.stdin.write(b"%d\n" % calm)
+            eyes.stdin.flush()
+            length = eyes.stdout.readline()
+            if length:
+                return eyes.stdout.read(int(length)).decode(errors="replace")
+        except BrokenPipeError:
+            pass
+        eyes.wait(20)
+        time.sleep(1)
+    return ""
+
+
+def nodes(calm=300):
     try:
-        return list(ET.fromstring(raw).iter("node"))
+        return list(ET.fromstring(look(calm)).iter("node"))
     except ET.ParseError:
         return []
+
+
+def settle():
+    """What was touched has its effect: the screen changes, then it is calm again."""
+    time.sleep(0.3)
+    look()
 
 
 def find(text, seconds=20):
@@ -58,16 +107,23 @@ def find(text, seconds=20):
                 x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
                 if x2 > x1 and y2 > y1:
                     return (x1 + x2) // 2, (y1 + y2) // 2
-        time.sleep(0.7)
+        time.sleep(0.3)
     shot("not-found")
     seen = [n.get("text") or n.get("content-desc") for n in nodes()]
     raise AssertionError(f"not visible: {text}; what is visible: {[s for s in seen if s]}")
 
 
-def tap(text, seconds=20, hold=0):
-    x, y = find(text, seconds)
+def tap(text, seconds=20, hold=0, later=0):
+    """Later: the phone's own windows show their buttons some time before they take a touch."""
+    x, y = 0, 0
+    if later:
+        find(text, seconds)
+        time.sleep(later)
+    while (x, y) != (at := find(text, seconds)):  # a page still being laid out would move it from under the finger
+        x, y = at
+        time.sleep(0.3)
     sh(f"input swipe {x} {y} {x} {y} {hold}" if hold else f"input tap {x} {y}")
-    time.sleep(1.2)
+    settle()
 
 
 def notes():
@@ -78,20 +134,33 @@ def wait(what, condition, seconds=20):
     end = time.time() + seconds
     while time.time() < end:
         if condition():
-            print("fine:", what, flush=True)
+            print(f"{time.time() - began:4.0f} s  fine: {what}", flush=True)
             return
-        time.sleep(0.7)
+        time.sleep(0.3)
     shot("error")
     raise AssertionError(what)
 
 
+def on_board():
+    return any(n.get("text") == "Settings" or n.get("content-desc") == "Settings" for n in nodes())
+
+
 def back_to_board():
-    """The first BACK closes the keyboard, the second one the note. Two at once may close the app instead."""
-    for _ in range(3):
+    """The first BACK closes the keyboard, the second one the note. One more would leave the app, so a busy phone gets
+    the time to show the board before BACK is pressed again."""
+    if "mInputShown=true" in sh("dumpsys input_method"):
         sh("input keyevent BACK")
-        time.sleep(1.5)
-        if any(n.get("text") == "Settings" or n.get("content-desc") == "Settings" for n in nodes()):
+        wait("the keyboard closed", lambda: "mInputShown=true" not in sh("dumpsys input_method"))
+        settle()
+    for _ in range(2):
+        if on_board():
             return
+        sh("input keyevent BACK")
+        end = time.time() + 10
+        while time.time() < end:
+            if on_board():
+                return
+            time.sleep(0.3)
     shot("no-board")
     raise AssertionError("BACK does not lead to the board")
 
@@ -100,15 +169,15 @@ def press_back(what, there, gone=None):
     """The phone's Back: one step inside the app. With the keyboard open, the first one only closes that."""
     if "mInputShown=true" in sh("dumpsys input_method"):
         sh("input keyevent BACK")
-        time.sleep(1.5)
+        settle()
     sh("input keyevent BACK")
-    time.sleep(1.5)
+    settle()
     shot("back")
     wait(f"Back: {what}", lambda: in_front() and visible(there) and not (gone and visible(gone)), 10)
 
 
 def visible(text):
-    return any(re.search(text, n.get("text", "")) or re.search(text, n.get("content-desc", "")) for n in nodes())
+    return any(re.search(text, n.get("text", "")) or re.search(text, n.get("content-desc", "")) for n in nodes(1000))
 
 
 def running():
@@ -168,22 +237,33 @@ def sign_in(button):
 def home():
     """The home screen's second page, where the widgets go (the first one has the system's own date)."""
     sh("input keyevent HOME")
-    time.sleep(1.5)
+    settle()
+    look(1000)
     sh("input swipe 900 1200 150 1200 200")
-    time.sleep(1.5)
+    settle()
 
 
 def start():
-    sh(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
+    # just as the icon among the apps does it
+    sh(f"am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n {PKG}/.MainActivity")
+    wait("the app is in front", in_front, 60)
+    settle()
+    look(1000)
 
 
 def use():
     # New note, typed with the phone's keyboard.
     tap("^New note$")
-    time.sleep(1.5)
+    wait("the keyboard is there", lambda: "mInputShown=true" in sh("dumpsys input_method"))
     sh("input text 'Bread%sand%smilk'")
     wait("the typed text is saved", lambda: "Bread and milk" in notes())
     shot("writing")
+    sh("settings put system font_scale 1.15")  # the window has to stay the same, or Back would leave the app
+    settle()
+    find("Bread and milk")
+    sh("settings put system font_scale 1.0")
+    settle()
+    shot("after-another-font-size")
     back_to_board()
     find("Bread and milk")
     find("^New note$")
@@ -210,12 +290,12 @@ def use():
     find("Keep in front")
     shot("long-press")
     tap("Keep in front")
-    tap("^Allow$")
+    tap("^Allow$", later=1)
     wait("the notification is there", lambda: f"pkg={PKG}" in sh("dumpsys notification --noredact"))
     sh("cmd statusbar expand-notifications")
-    time.sleep(2)
+    find("^(Done|DONE)$")
     shot("notification")
-    tap("^(Done|DONE)$")
+    tap("^(Done|DONE)$", later=0.5)
     wait("the notification's Done button marked it done", lambda: notes()["Bread and milk"]["done"])
     wait("the done note's notification is gone", lambda: not re.search(rf"NotificationRecord\(.*pkg={PKG}", sh("dumpsys notification --noredact")))
     sh("cmd statusbar collapse")
@@ -223,17 +303,17 @@ def use():
     # The note and the list onto the home screen, from the app.
     start()
     tap("^New note$")
-    time.sleep(1.5)
+    wait("the keyboard is there", lambda: "mInputShown=true" in sh("dumpsys input_method"))
     sh("input text 'Dentist%sTuesday%s9:30'")
     wait("the second note is saved", lambda: "Dentist Tuesday 9:30" in notes())
     back_to_board()
     tap("^Dentist", hold=900)
     tap("Put on home screen")
     shot("widget-question")
-    tap("(?i)^add (automatically|to home screen)$")
+    tap("(?i)^add (automatically|to home screen)$", later=1)
     tap("^Settings$")
     tap("Put all notes on the home screen")
-    tap("(?i)^add (automatically|to home screen)$")
+    tap("(?i)^add (automatically|to home screen)$", later=1)
     shot("settings")
     home()
     time.sleep(3)
@@ -274,12 +354,13 @@ def use():
 
 def main():
     adb("root", check=False)
-    time.sleep(3)
     adb("wait-for-device")
+    wait("root", lambda: sh("id -u", check=False).strip() == "0")
+    reader()
     sh("settings put secure immersive_mode_confirmations confirmed")
     for s in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
         sh(f"settings put global {s} 0")
-    adb("install", APK)
+    adb("install", "--no-incremental", APK)
 
     # First start in English (the emulator's language), without Google.
     start()
