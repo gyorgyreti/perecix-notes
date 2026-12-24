@@ -26,7 +26,11 @@ eyes = None  # the screen reader that stays running
 
 
 def adb(*args, check=True, binary=False):
-    r = subprocess.run([ADB, *args], capture_output=True, timeout=60)
+    for _ in range(15):
+        r = subprocess.run([ADB, *args], capture_output=True, timeout=60)
+        if not re.search(rb"device offline|device '.*' not found", r.stderr):
+            break
+        time.sleep(1)  # the connection is lost for a moment: nothing has reached the phone, so it can be asked again
     if check and r.returncode:
         raise RuntimeError(f"adb {args}: {r.stderr.decode()}")
     return r.stdout if binary else r.stdout.decode(errors="replace")
