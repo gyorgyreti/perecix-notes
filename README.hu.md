@@ -146,7 +146,9 @@ A kiadáshoz két titkos beállítás kell: `ANDROID_KEYSTORE` (a kulcstár base
 2. A **Build** munkafolyamat minden rendszer telepítőjét egyszerre építi meg és próbálja ki. Ha zöld, olvaszd be.
 3. Told fel a `v<verzió>` címkét a `main` ágon. A **Release** munkafolyamat pontosan a kipróbált fájlokat adja ki: aláírja a
    frissítőcsomagokat, ellenőriz minden aláírást, és megnézi, hogy a telepített programok megkapják-e a frissítést. Semmi
-   nem épül újra, kivéve, ha közben más is került a `main` ágra.
+   nem épül újra, kivéve, ha közben más is került a `main` ágra. Ha már csak a Mac hiányzik, mert sokáig vár szabad gépre,
+   öt perc múlva a többi kijön, és a Mac fájljai később kerülnek ugyanabba a kiadásba; addig a Maceken nem jelenik meg a
+   frissítés.
 
 **Melyik szám nő** (X.Y.Z): az X, ha valami megszokott dolog megszűnik, vagy a cetliket az előző verzió már nem tudja
 megnyitni; az Y új funkciónál; a Z javításnál és szövegváltozásnál.

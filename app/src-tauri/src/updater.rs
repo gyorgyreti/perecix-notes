@@ -24,7 +24,11 @@ fn info(u: &Update) -> UpdateInfo {
 
 pub async fn check(app: &AppHandle) -> Result<Option<UpdateInfo>, String> {
     let err = || app.state::<AppState>().tr("e_update_check");
-    let found = app.updater().map_err(|_| err())?.check().await.map_err(|_| err())?;
+    let found = match app.updater().map_err(|_| err())?.check().await {
+        // The Mac's files may join a release later than the others: until then there is nothing new for a Mac.
+        Err(tauri_plugin_updater::Error::TargetsNotFound(_)) => None,
+        r => r.map_err(|_| err())?,
+    };
     let out = found.as_ref().map(info);
     *app.state::<Pending>().0.lock() = found;
     let _ = app.emit("update", out.clone());
