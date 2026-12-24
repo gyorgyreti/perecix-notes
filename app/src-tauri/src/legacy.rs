@@ -1,5 +1,5 @@
-//! Átállás a régi Post-it programról: a futó példány leállítása, a cetlik, a beállítások, a bejelentkezés és az
-//! automatikus indítás átvétele. A régi program fájljait nem módosítjuk.
+//! Moving over from the old Post-it program: stopping the running copy, taking over the notes, the settings, the
+//! sign-in and the automatic start. We do not change the old program's files.
 
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
@@ -12,7 +12,7 @@ use tauri::AppHandle;
 
 use crate::settings::Settings;
 
-/// A régi program 8765-től keresett szabad portot.
+/// The old program looked for a free port from 8765 on.
 const PORTS: std::ops::Range<u16> = 8765..8785;
 
 fn port_open(port: u16) -> bool {
@@ -23,7 +23,7 @@ async fn get(http: &reqwest::Client, port: u16, path: &str) -> Option<Value> {
     http.get(format!("http://127.0.0.1:{port}/api/{path}")).send().await.ok()?.json().await.ok()
 }
 
-/// A futó régi példányok cetlijei; utána leállítjuk őket, hogy ne fusson két program.
+/// The notes of the running old copies; then we stop them, so that two programs do not run.
 fn take_over_running() -> Vec<Live> {
     let probes: Vec<_> = PORTS.map(|p| (p, std::thread::spawn(move || port_open(p)))).collect();
     let open: Vec<u16> = probes.into_iter().filter_map(|(p, t)| t.join().unwrap_or(false).then_some(p)).collect();
@@ -34,7 +34,7 @@ fn take_over_running() -> Vec<Live> {
         let mut out = Vec::new();
         let Ok(http) = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(3)).build() else { return out };
         for port in open {
-            // Csak a Post-it válaszol így; más program kiszolgálójához nem nyúlunk.
+            // Only Post-it answers like this; we do not touch another program's server.
             if !get(&http, port, "version").await.is_some_and(|v| v.get("arrange_modes").is_some()) {
                 continue;
             }
@@ -76,7 +76,7 @@ mod os {
         Some(PathBuf::from(std::env::var_os("APPDATA")?).join("Post-it"))
     }
 
-    /// A régi program a bejelentkezést a Windows-felhasználóhoz kötött titkosítással (DPAPI) mentette.
+    /// The old program saved the sign-in with encryption bound to the Windows user (DPAPI).
     pub fn read_token(v: &Value) -> Option<String> {
         use base64::Engine;
         use windows_sys::Win32::Foundation::LocalFree;
@@ -104,7 +104,7 @@ mod os {
         Some(PathBuf::from(std::env::var_os("HOME")?).join("Library/LaunchAgents/hu.postit.app.plist"))
     }
     pub fn autostart_command() -> Option<String> {
-        // A forrásból futtatott változatnál a .py útvonala is benne van a fájlban.
+        // For the version run from source the file also holds the path of the .py.
         let text = std::fs::read_to_string(agent()?).ok()?;
         Some(text.replace("<string>", "\"").replace("</string>", "\""))
     }
@@ -116,8 +116,8 @@ mod os {
     pub fn installed_dir() -> Option<PathBuf> {
         Some(PathBuf::from(std::env::var_os("HOME")?).join("Library/Application Support/Post-it"))
     }
-    /// A régi program a rendszer `security` parancsával írta a kulcskarikába, ezért azzal olvasható vissza
-    /// jelszókérés nélkül.
+    /// The old program wrote into the keychain with the system's `security` command, so that can read it back
+    /// without asking for a password.
     pub fn read_token(v: &Value) -> Option<String> {
         v.get("keychain")?.as_bool().filter(|b| *b)?;
         let out = std::process::Command::new("/usr/bin/security").args(["find-generic-password", "-s", "Post-it", "-a", "google", "-w"]).output().ok()?;
@@ -144,7 +144,7 @@ fn read_json(path: &Path) -> Option<Value> {
     serde_json::from_slice(&std::fs::read(path).ok()?).ok()
 }
 
-/// (fiók, tartós hozzáférés) a régi program bejelentkezéséből.
+/// (account, permanent access) from the old program's sign-in.
 fn token(dir: &Path) -> Option<(String, String)> {
     let raw = os::read_token(&read_json(&dir.join("google_token.json"))?)?;
     let v: Value = serde_json::from_str(&raw).ok()?;
@@ -152,8 +152,8 @@ fn token(dir: &Path) -> Option<(String, String)> {
     Some((s("email")?.to_lowercase(), s("refresh_token")?))
 }
 
-/// Indításkor, a tár megnyitása előtt fut. Az első indításkor mindent átvesz; később csak akkor tesz bármit, ha a
-/// régi program még fut (ilyenkor az abban közben írtakat is átveszi).
+/// Runs at start, before the store is opened. At the first start it takes over everything; later it does something
+/// only if the old program is still running (then it also takes over what was written there meanwhile).
 pub fn migrate(app: &AppHandle, data_dir: &Path, settings: &mut Settings) {
     let first = !settings.legacy_done;
     let live = take_over_running();
@@ -162,12 +162,12 @@ pub fn migrate(app: &AppHandle, data_dir: &Path, settings: &mut Settings) {
     }
     let command = os::autostart_command();
     let mut dirs: Vec<PathBuf> = command.as_deref().and_then(source_dir_from_command).into_iter().chain(os::installed_dir()).filter(|d| has_data(d)).collect();
-    // Több régi mappánál a legutóbb használt az első.
+    // With several old folders the last used one is first.
     let used = |d: &PathBuf| std::fs::read_dir(d).ok().and_then(|f| f.flatten().filter_map(|f| f.metadata().ok()?.modified().ok()).max());
     dirs.sort_by_key(|d| std::cmp::Reverse(used(d)));
 
     if first && !(dirs.is_empty() && live.is_empty()) {
-        // A régi program csak magyarul tudott: aki azt használta, annál a rendszer nyelvétől függetlenül magyar marad.
+        // The old program knew only Hungarian: for those who used it, it stays Hungarian whatever the system's language is.
         settings.language = "hu".into();
     }
 
@@ -177,8 +177,8 @@ pub fn migrate(app: &AppHandle, data_dir: &Path, settings: &mut Settings) {
         let l = live.next();
         let more = l.is_some();
         match import(data_dir, if more { &[] } else { &dirs }, l) {
-            // Egy sérült régi fájl nem akadály: a régi program sem tudta megnyitni, és a helyén marad.
-            Ok(r) => r.failed.iter().for_each(|f| eprintln!("nem olvasható régi fájl: {f}")),
+            // A damaged old file is no obstacle: the old program could not open it either, and it stays in its place.
+            Ok(r) => r.failed.iter().for_each(|f| eprintln!("unreadable old file: {f}")),
             Err(_) => ok = false,
         }
         if !more {
@@ -201,7 +201,7 @@ pub fn migrate(app: &AppHandle, data_dir: &Path, settings: &mut Settings) {
             }
         }
     }
-    // Csak sikeres átvétel után kapcsoljuk ki a régi program indulását, hogy a cetlik mindenképp meglegyenek.
+    // We turn off the old program's start only after taking over successfully, so that the notes are there in any case.
     if ok {
         if command.is_some() {
             if crate::autostart::set(app, true).is_ok() {

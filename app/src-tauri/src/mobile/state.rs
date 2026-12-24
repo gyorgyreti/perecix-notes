@@ -1,4 +1,4 @@
-//! A telefonos program állapota: folyamatonként egy, akár az app, akár egy widget indította el.
+//! The phone app's state: one for each process, whether the app or a widget started it.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -24,16 +24,16 @@ pub struct AppState {
     pub sync: Sync,
     app: OnceLock<AppHandle>,
     foreground: AtomicBool,
-    /// A rendszer nyelve, ahogy az Android mondja.
+    /// The system's language as Android tells it.
     system_lang: Mutex<Option<String>>,
-    /// A widgeteknek és az értesítéseknek szól, hogy változott valami.
+    /// Tells the widgets and the notifications that something has changed.
     surfaces: Notify,
 }
 
 static STATE: OnceLock<AppState> = OnceLock::new();
 static READY: OnceLock<()> = OnceLock::new();
 
-/// Az állapot megnyitása (egyszer), az app adatmappájából.
+/// Opens the state (once), from the app's data folder.
 pub fn open(root: &Path) -> &'static AppState {
     let st = STATE.get_or_init(|| {
         let data_dir = root.join("notes");
@@ -54,10 +54,10 @@ pub fn open(root: &Path) -> &'static AppState {
 }
 
 pub fn get() -> &'static AppState {
-    STATE.get().expect("az állapot még nincs megnyitva")
+    STATE.get().expect("the state has not been opened yet")
 }
 
-/// Amit a felület az állapotból lát.
+/// What the interface sees of the state.
 #[derive(Clone, Serialize)]
 pub struct Info {
     pub version: String,
@@ -67,7 +67,7 @@ pub struct Info {
     pub settings: Settings,
 }
 
-/// Amit a widgetek és az értesítések kirajzolnak.
+/// What the widgets and the notifications draw.
 #[derive(Serialize)]
 pub struct Surfaces {
     pub lang: &'static str,
@@ -111,7 +111,7 @@ impl AppState {
         self.foreground.load(Ordering::SeqCst)
     }
 
-    /// Az app elindult: innentől az ablak és a widgetek is megkapják a változásokat.
+    /// The app has started: from now on the window and the widgets get the changes too.
     pub fn attach(&'static self, app: AppHandle) {
         if self.app.set(app.clone()).is_err() {
             return;
@@ -120,7 +120,7 @@ impl AppState {
         tauri::async_runtime::spawn(async move {
             loop {
                 self.surfaces.notified().await;
-                // Gépelés közben ne minden leütésnél rajzoljuk újra a widgeteket.
+                // Do not redraw the widgets at every keystroke while typing.
                 tokio::time::sleep(Duration::from_millis(400)).await;
                 let _ = app.notes_mobile().refresh().await;
             }
@@ -207,7 +207,7 @@ pub fn pin(id: &str, on: bool) {
     info_changed(&Host);
 }
 
-/// A kész és a törölt cetli nem marad elöl.
+/// A done or deleted note does not stay in front.
 fn prune_pinned() {
     let st = get();
     let open: Vec<String> = st.store.lock().notes().iter().filter(|n| !n.done).map(|n| n.id.clone()).collect();
@@ -248,8 +248,8 @@ pub fn surfaces() -> Surfaces {
     }
 }
 
-/// Szinkron a háttérben (időzített munka vagy a widget ✓ gombja). Feltöltés után még egyszer visszanéz: ha közben
-/// egy másik gép felülírta a fájlt, a saját változásunk újra felkerül. A válasz: kell-e később újrapróbálni.
+/// Syncing in the background (scheduled job or the widget's ✓ button). After an upload it looks back once more: if
+/// another computer has overwritten the file meanwhile, our own change goes up again. The answer: whether to retry later.
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub fn sync_in_background() -> bool {
     tauri::async_runtime::block_on(async {

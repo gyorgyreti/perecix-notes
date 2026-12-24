@@ -13,7 +13,7 @@
   let finishing = $state(false);
   let hole = $state<{ x: number; y: number; r: number } | null>(null);
   let area = $state<HTMLTextAreaElement>();
-  // Átméretezés és forgatás közben a cetli azonnal követi az egeret, a tárolt érték csak a végén változik.
+  // While resizing and rotating, the note follows the mouse at once, the stored value changes only at the end.
   let live = $state<{ w: number; h: number; rotation: number } | null>(null);
 
   const box = $derived(live ?? note ?? { w: 260, h: 240, rotation: 0 });
@@ -22,14 +22,14 @@
   const curl = $derived(
     `M${box.w} ${box.h - CURL}Q${box.w - CURL * 0.35} ${box.h - CURL * 0.35} ${box.w - CURL} ${box.h}Q${box.w - CURL * 0.85} ${box.h - CURL * 0.85} ${box.w} ${box.h - CURL}Z`,
   );
-  // Az árnyék a képernyőn mindig lefelé-jobbra esik, akárhogy áll a papír.
+  // The shadow always falls down and right on the screen, however the paper stands.
   const shadow = $derived.by(() => {
     const a = (-box.rotation * Math.PI) / 180;
     return { x: 3 * Math.cos(a) - 7 * Math.sin(a), y: 3 * Math.sin(a) + 7 * Math.cos(a) };
   });
   const mask = $derived(hole ? `radial-gradient(circle ${hole.r}px at ${hole.x}px ${hole.y}px, transparent 55%, #000 100%)` : 'none');
 
-  // --- szöveg: gépelés közben rövid szünetenként mentődik ---
+  // --- text: saved at short pauses while typing ---
   let timer: ReturnType<typeof setTimeout> | undefined;
   let unsaved = false;
   function typed() {
@@ -48,7 +48,7 @@
   function receive(n: Note) {
     note = n;
     if (unsaved || n.text === text) return;
-    // Egy másik gépen vagy a főablakban írtak bele: a kurzor a helyén marad.
+    // It was written on another computer or in the main window: the cursor stays in its place.
     const at = area?.selectionStart ?? 0;
     text = n.text;
     if (editing) tick().then(() => area?.setSelectionRange(Math.min(at, n.text.length), Math.min(at, n.text.length)));
@@ -66,12 +66,12 @@
     save();
   }
 
-  // --- egér: húzásra mozog, kattintásra szerkeszthető ---
+  // --- mouse: moves when dragged, can be edited after a click ---
   let press: { x: number; y: number; onText: boolean } | null = null;
   function down(e: PointerEvent) {
     if (e.button !== 0 || asking || finishing) return;
     const onText = e.target === area;
-    if (onText && editing) return; // szövegkijelölés
+    if (onText && editing) return; // text selection
     press = { x: e.screenX, y: e.screenY, onText };
   }
   function move(e: PointerEvent) {
@@ -86,11 +86,11 @@
     const p = press;
     press = null;
     if ((e.target as HTMLElement).closest('button')) return;
-    // A szövegre kattintva a böngésző már a kattintás helyére tette a kurzort.
+    // When the text is clicked, the browser has already put the cursor to the place of the click.
     if (!editing) edit(!p.onText);
   }
 
-  // --- átméretezés a felhajtott sarokkal ---
+  // --- resizing with the folded corner ---
   let grab: { x: number; y: number; w: number; h: number } | null = null;
   let frame = 0;
   function sendLayout() {
@@ -131,7 +131,7 @@
     commitLayout();
   }
 
-  // --- forgatás görgetéssel a fejlécen (Shifttel finomabban) ---
+  // --- rotating by scrolling on the header (finer with Shift) ---
   let wheelTimer: ReturnType<typeof setTimeout> | undefined;
   function wheel(e: WheelEvent) {
     e.preventDefault();
@@ -143,12 +143,12 @@
     clearTimeout(wheelTimer);
     wheelTimer = setTimeout(commitLayout, 400);
   }
-  // A Svelte a görgetés figyelőit passzívként veszi fel, abban nem tiltható le az alapműködés.
+  // Svelte adds scroll listeners as passive ones, where the default action can't be turned off.
   function rotatable(el: HTMLElement) {
     el.addEventListener('wheel', wheel, { passive: false });
   }
 
-  // --- gombok ---
+  // --- buttons ---
   async function finish() {
     stopEdit();
     finishing = true;
@@ -158,7 +158,7 @@
     finishing = false;
   }
   function addNear(e: MouseEvent) {
-    // A gomb ne maradjon kijelölve: a következő leütés már az új cetlié.
+    // The button must not stay selected: the next keystroke belongs to the new note.
     (e.currentTarget as HTMLElement).blur();
     api.newNear(id);
   }
@@ -166,7 +166,7 @@
     stopEdit();
     asking = what;
   }
-  /** Az × gomb: üres cetlit nincs miért megőrizni, az kérdés nélkül, végleg törlődik. */
+  /** The × button: there is no reason to keep an empty note, it is deleted for good without asking. */
   function dismiss() {
     if (text.trim()) return ask('hide');
     clearTimeout(timer);
@@ -181,7 +181,7 @@
     else api.update(id, { visible: false });
   }
   async function menu(e: MouseEvent) {
-    if (editing && e.target === area) return; // a szövegmező saját menüje
+    if (editing && e.target === area) return; // the text field's own menu
     await save();
     api.menu(id);
   }
@@ -291,7 +291,7 @@
     cursor: move;
     display: flex;
     flex-direction: column;
-    /* A papír halványabb vonásai a saját színéből készülnek. */
+    /* The paper's fainter lines are made from its own colour. */
     --ink: color-mix(in srgb, var(--c) 45%, #000);
   }
   .sheet {

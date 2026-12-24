@@ -1,4 +1,4 @@
-//! A régi Post-it program (v1–v13) adatainak átvétele. A régi fájlokat csak olvassuk, soha nem módosítjuk.
+//! Taking over the data of the old Post-it program (v1–v13). We only read the old files and never change them.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 use crate::model::Note;
 use crate::store::{file_names, read_meta, read_notes, write_meta, write_notes};
 
-/// Az éppen futó régi programtól lekért cetlik és a bejelentkezett fiókja (üres = nincs).
+/// The notes fetched from the old program running now, and its signed-in account (empty = none).
 #[derive(Clone, Debug, Default)]
 pub struct Live {
     pub account: String,
@@ -18,9 +18,9 @@ pub struct Live {
 
 #[derive(Debug, Default)]
 pub struct Report {
-    /// Hány cetli van az átvett készletekben összesen.
+    /// How many notes the sets taken over hold in total.
     pub notes: usize,
-    /// Fájlok, amelyeket nem sikerült elolvasni.
+    /// Files that could not be read.
     pub failed: Vec<String>,
 }
 
@@ -32,7 +32,7 @@ struct Set {
 }
 
 impl Set {
-    /// Cetlinként a frissebb tartalom és a frissebb megjelenés marad; a hely az elsőként látott forrásé.
+    /// For each note the newer content and the newer look are kept; the place is that of the source seen first.
     fn add(&mut self, notes: Vec<Note>) {
         for n in notes {
             let Some(cur) = self.notes.iter_mut().find(|c| c.id == n.id) else {
@@ -53,7 +53,7 @@ impl Set {
     }
 }
 
-/// `notes.json` vagy `notes-<12 hexa jegy>.json`.
+/// `notes.json` or `notes-<12 hex digits>.json`.
 fn is_notes_file(name: &str) -> bool {
     name == "notes.json"
         || name
@@ -62,13 +62,13 @@ fn is_notes_file(name: &str) -> bool {
             .is_some_and(|k| k.len() == 12 && k.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
-/// Van-e a mappában a régi program cetlijeiből.
+/// Whether the folder has any of the old program's notes.
 pub fn has_data(dir: &Path) -> bool {
     std::fs::read_dir(dir).map(|d| d.flatten().any(|f| f.file_name().to_str().is_some_and(is_notes_file))).unwrap_or(false)
 }
 
-/// Az összes forrás cetlijeinek átvétele a célmappába, a már ott lévőkkel összefésülve. A források sorrendje
-/// számít: azonos frissességnél az előbbi nyer.
+/// Takes over the notes of every source into the target folder, merged with the ones already there. The order of the
+/// sources matters: when equally fresh, the earlier one wins.
 pub fn import(target: &Path, sources: &[PathBuf], live: Option<Live>) -> io::Result<Report> {
     let mut report = Report::default();
     let mut sets: BTreeMap<String, Set> = BTreeMap::new();
@@ -105,7 +105,7 @@ pub fn import(target: &Path, sources: &[PathBuf], live: Option<Live>) -> io::Res
         set.notes.retain(|n| deleted.get(&n.id).is_none_or(|t| n.updated > *t));
         let notes = &set.notes;
         set.deleted.retain(|id, _| !notes.iter().any(|n| &n.id == id));
-        // A Drive legutóbb látott változata nélkül az első szinkron biztosan letölt és összefésül.
+        // Without Drive's last seen version, the first sync is sure to download and merge.
         set.meta.remove("version");
         write_notes(&target.join(&name), &set.notes)?;
         write_meta(&target.join(name.replacen("notes", "sync", 1)), &set.deleted, &set.meta)?;
@@ -114,8 +114,8 @@ pub fn import(target: &Path, sources: &[PathBuf], live: Option<Live>) -> io::Res
     Ok(report)
 }
 
-/// Az automatikus indítás bejegyzéséből (`"…\pythonw.exe" "…\postit_server.py" --no-browser`) a forrásból
-/// futtatott program mappája. Telepített változatnál (`"…\Post-it.exe" --no-browser`) nincs ilyen.
+/// From the entry of the automatic start (`"…\pythonw.exe" "…\postit_server.py" --no-browser`), the folder of the
+/// program run from source. For an installed version (`"…\Post-it.exe" --no-browser`) there is none.
 pub fn source_dir_from_command(cmd: &str) -> Option<PathBuf> {
     let script = cmd.split('"').find(|p| p.to_lowercase().ends_with(".py"))?;
     let cut = script.rfind(['\\', '/'])?;

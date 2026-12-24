@@ -1,13 +1,13 @@
-//! Gépenkénti beállítások (`settings.json`).
+//! Settings of each computer (`settings.json`).
 
 use std::path::Path;
 
 use notes_core::store::write_atomic;
 use serde::{Deserialize, Serialize};
 
-/// Választható gyorsbillentyűk, az első az alapértelmezett, az üres a kikapcsolt. Ctrl+Alt nincs köztük: magyar
-/// billentyűzeten az AltGr ugyanaz, azzal írásjeleket gépelünk. Macen a Cmd+Shift kombinációkat más
-/// programok használják.
+/// The hotkeys to choose from, the first is the default, the empty one is off. Ctrl+Alt is not among them: on a
+/// Hungarian keyboard AltGr is the same, and it types punctuation. On a Mac the Cmd+Shift combinations are used
+/// by other programs.
 #[cfg(target_os = "macos")]
 pub const HOTKEYS: [(&str, [&str; 4]); 3] = [
     ("new", ["ctrl+cmd+n", "ctrl+alt+cmd+n", "ctrl+shift+f9", ""]),
@@ -33,15 +33,15 @@ pub struct Settings {
     pub hotkey_new: String,
     pub hotkey_toggle: String,
     pub hotkey_clickthrough: String,
-    /// A Google-fiók, amelyiknek a cetlijei látszanak (üres = helyi cetlik).
+    /// The Google account whose notes are shown (empty = local notes).
     pub account: String,
-    /// A régi Post-it program adatainak átvétele megtörtént.
+    /// The old Post-it program's data has been taken over.
     pub legacy_done: bool,
-    /// Telefonon: kézírásos betű a cetliken.
+    /// On phones: handwriting font on the notes.
     pub handwriting: bool,
-    /// Telefonon: az első indítás képernyőjén már túljutottak.
+    /// On phones: the first start's screen has been passed.
     pub started: bool,
-    /// Telefonon: az értesítésként elöl tartott cetlik.
+    /// On phones: the notes kept in front as notifications.
     pub pinned: Vec<String>,
 }
 
@@ -73,11 +73,11 @@ impl Settings {
         write_atomic(path, &serde_json::to_vec_pretty(self)?)
     }
 
-    /// Egy vagy több beállítás módosítása a felületről; az ismeretlen értékek helyére az alapérték kerül.
+    /// Changes one or more settings from the interface; unknown values are replaced by the default.
     pub fn patched(&self, patch: &serde_json::Value) -> Result<Self, String> {
         let mut v = serde_json::to_value(self).map_err(|e| e.to_string())?;
         for (k, new) in patch.as_object().into_iter().flatten() {
-            // A fiókot, az átvételt és a kitűzést nem a beállítások képernyője kezeli.
+            // The account, the taking over and the pinning are not handled by the settings screen.
             if !["account", "legacy_done", "pinned"].contains(&k.as_str()) && v.get(k).is_some() {
                 v[k] = new.clone();
             }
@@ -109,7 +109,7 @@ impl Settings {
     }
 
     #[cfg_attr(mobile, allow(dead_code))]
-    /// A régi program `settings.json`-ja: az ott is meglévő beállítások átvétele.
+    /// The old program's `settings.json`: takes over the settings that exist there too.
     pub fn adopt_legacy(&mut self, v: &serde_json::Value) {
         let b = |k: &str, cur: bool| v.get(k).and_then(|x| x.as_bool()).unwrap_or(cur);
         self.tooltips = b("tooltips", self.tooltips);

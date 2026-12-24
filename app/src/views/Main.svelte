@@ -24,7 +24,7 @@
   let focusId = $state('');
 
   const lists = $derived({
-    notes: notes.filter((n) => !n.done), // az elrejtettek is itt maradnak, halványan
+    notes: notes.filter((n) => !n.done), // the hidden ones stay here too, faded
     done: notes.filter((n) => n.done).sort((a, b) => b.updated - a.updated),
   });
   const inSettings = $derived(view.startsWith('settings'));

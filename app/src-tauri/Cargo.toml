@@ -3,7 +3,7 @@ name = "perecix-notes"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Perecix Notes: cetlik a képernyőn, minden ablak felett, és a telefonon"
+description = "Perecix Notes: sticky notes on your screen, above every window, and on your phone"
 
 [lib]
 name = "perecix_notes_lib"
@@ -51,6 +51,6 @@ windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Securit
 core-foundation = "0.10"
 objc2 = "0.6"
 
-# Linuxon a program csak fejlesztéshez fut.
+# On Linux the app runs only for development.
 [target.'cfg(target_os = "linux")'.dependencies]
 x11-dl = "2"

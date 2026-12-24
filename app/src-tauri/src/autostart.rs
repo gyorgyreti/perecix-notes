@@ -1,9 +1,9 @@
-//! Indítás a rendszerrel, mindig csak az aktuális felhasználónak.
+//! Starting with the system, always only for the current user.
 
 pub const ARG: &str = "--autostart";
 
-/// Windowson közvetlenül írjuk a beállításjegyzéket: a Tauri bővítménye rendszergazdaként futtatva az egész gépnek
-/// állítaná be, és azt az eltávolító nem törölné. A név ugyanaz, amit az eltávolító töröl (productName).
+/// On Windows we write the registry directly: Tauri's plugin, run as administrator, would set it for the whole
+/// computer, and the uninstaller would not delete that. The name is the one the uninstaller deletes (productName).
 #[cfg(windows)]
 mod imp {
     use std::io::{ErrorKind, Result};
@@ -12,7 +12,7 @@ mod imp {
     use winreg::RegKey;
 
     const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-    /// Itt jegyzi a Feladatkezelő, ha a felhasználó ott kapcsolta ki az indulást.
+    /// The Task Manager notes here if the user turned off the start there.
     const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
     const NAME: &str = "Perecix Notes";
 
@@ -26,7 +26,7 @@ mod imp {
     pub fn is_enabled(_app: &AppHandle) -> bool {
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         let on = hkcu.open_subkey(RUN).and_then(|k| k.get_value::<String, _>(NAME)).is_ok();
-        // A letiltott bejegyzés első bájtja páratlan.
+        // The first byte of a disabled entry is odd.
         let blocked = hkcu.open_subkey(APPROVED).and_then(|k| k.get_raw_value(NAME)).is_ok_and(|v| v.bytes.first().is_some_and(|b| b & 1 == 1));
         on && !blocked
     }

@@ -1,7 +1,7 @@
-# Windows-telepítő: tesztek, felület-ellenőrzés, Perecix Notes telepítő (NSIS), majd átállás egy futó régi
-# Post-it programról, a cetlik kipróbálása és eltávolítás. A kész telepítő a futás oldalán, az „Artifacts”
-# résznél tölthető le (GitHub-bejelentkezéssel).
-name: Windows-telepítő
+# Windows installer: tests, interface check, the Perecix Notes installer (NSIS), then moving over from a running old
+# Post-it program, trying the notes, and uninstalling. The finished installer can be downloaded from the run's page,
+# under "Artifacts" (signed in to GitHub).
+name: Windows installer
 
 on:
   workflow_dispatch:
@@ -35,7 +35,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Felület
+      - name: Interface
         working-directory: app
         run: |
           npm ci
@@ -43,17 +43,17 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           npm run build
 
-      - name: Tesztek
+      - name: Tests
         run: cargo test --release
 
-      - name: Telepítő (NSIS)
+      - name: Installer (NSIS)
         working-directory: app
         env:
           GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          if (-not $env:GOOGLE_CLIENT_JSON) { echo "::error title=Google-kliens::hiányzik a GOOGLE_CLIENT_JSON titkos beállítás"; exit 1 }
+          if (-not $env:GOOGLE_CLIENT_JSON) { echo "::error title=Google client::the GOOGLE_CLIENT_JSON secret is missing"; exit 1 }
           npx tauri build --bundles nsis
 
       - uses: actions/upload-artifact@v4
@@ -62,24 +62,24 @@ jobs:
           path: target/release/bundle/nsis/*-setup.exe
           if-no-files-found: error
 
-      # A régi program utolsó változata, forrásból futtatva, ahogy sokan használták.
+      # The old program's last version, run from source, the way many people used it.
       - uses: actions/checkout@v5
         with:
           ref: 0af026206b325ee07115fd5a73caf79fcfc198fa
-          path: regi
+          path: old
 
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
-      - name: Átállás a régi Post-it programról, használat, eltávolítás
+      - name: Moving over from the old Post-it program, use, uninstall
         timeout-minutes: 8
         run: |
           pip install --quiet PySide6-Essentials
-          .github/scripts/windows-proba.ps1 -Setup (Get-ChildItem target\release\bundle\nsis\*-setup.exe | Select-Object -First 1).FullName -Old regi -Shots kepek
+          .github/scripts/windows-trial.ps1 -Setup (Get-ChildItem target\release\bundle\nsis\*-setup.exe | Select-Object -First 1).FullName -Old old -Shots screenshots
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: kepernyokepek-windows
-          path: kepek
+          name: screenshots-windows
+          path: screenshots

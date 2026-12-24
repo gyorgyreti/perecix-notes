@@ -1,5 +1,5 @@
-//! Rendszerhívások, amelyekre a Tauri nem ad (vagy nem elég finom) eszközt: a cetliablakok megjelenítése a
-//! billentyűzetfókusz elvétele nélkül, a kattintások átengedése, az egér és a képernyőzár állapota.
+//! System calls for which Tauri has no tool (or not a fine enough one): showing the note windows without
+//! taking the keyboard focus, letting clicks through, the state of the mouse and the screen lock.
 
 use notes_core::geometry::{Rect, Screen};
 use tauri::{AppHandle, WebviewWindow};
@@ -16,12 +16,12 @@ mod imp {
         w.hwnd().ok().map(|h| h.0 as HWND)
     }
 
-    /// Több szál is állítja az ablakstílusokat (megjelenítés, egérkövetés). A stílust olvasni és visszaírni csak
-    /// egyszerre egy szál tudja: különben a visszaírás eltüntetné a közben beállított „mindig felül” jelzést.
+    /// Several threads set the window styles (showing, following the mouse). Only one thread at a time can read and
+    /// write back the style: otherwise the write would undo the "always on top" mark set meanwhile.
     static STYLES: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
-    /// Az ablakkeretet a tao csak létrehozáskor állítja be; utána mindent itt módosítunk, mert a tao a saját
-    /// nyilvántartása szerint visszaírná a stílusokat.
+    /// Tao sets the window frame only at creation; after that we change everything here, because tao would write back
+    /// the styles from its own records.
     fn set_ex(h: HWND, on: u32, off: u32) {
         let _one = STYLES.lock();
         unsafe {
@@ -33,7 +33,7 @@ mod imp {
         }
     }
 
-    /// Eszközablak: nem látszik a tálcán és az Alt+Tab listában.
+    /// Tool window: not shown in the taskbar and the Alt+Tab list.
     pub fn prepare(w: &WebviewWindow) {
         if let Some(h) = hwnd(w) {
             set_ex(h, WS_EX_TOOLWINDOW, WS_EX_APPWINDOW);
@@ -90,7 +90,7 @@ mod imp {
         let (cx, cy) = s.to_physical(r.x + r.w / 2.0, r.y + r.h / 2.0);
         let (pw, ph) = ((r.w * s.scale).round() as i32, (r.h * s.scale).round() as i32);
         let (x, y) = ((cx - pw as f64 / 2.0).round() as i32, (cy - ph as f64 / 2.0).round() as i32);
-        // Más nagyítású képernyőre átlépve a rendszer átméretezi az ablakot: ilyenkor másodszor is beállítjuk.
+        // When it crosses to a screen of another scale, the system resizes the window: we set it a second time then.
         for _ in 0..2 {
             unsafe {
                 SetWindowPos(h, std::ptr::null_mut(), x, y, pw, ph, SWP_NOZORDER | SWP_NOACTIVATE);
@@ -109,7 +109,7 @@ mod imp {
     }
 
     pub fn mouse_down() -> Option<bool> {
-        // A legfelső bit jelzi, hogy most le van-e nyomva; felcserélt gomboknál a jobb gomb a „bal”.
+        // The top bit shows whether it is pressed now; with swapped buttons the right one is the "left".
         unsafe {
             let key = if GetSystemMetrics(SM_SWAPBUTTON) != 0 { 0x02 } else { 0x01 };
             Some((GetAsyncKeyState(key) as u16 & 0x8000) != 0)
@@ -144,7 +144,7 @@ mod imp {
         });
     }
 
-    /// Minden asztalon és teljes képernyős programok fölött is látszik.
+    /// Visible on every desktop and above full-screen programs too.
     pub fn prepare(w: &WebviewWindow) {
         on_window(w, |win| unsafe {
             // CanJoinAllSpaces | Stationary | IgnoresCycle | FullScreenAuxiliary
@@ -197,7 +197,7 @@ mod imp {
         fn CFRelease(o: *const std::ffi::c_void);
     }
 
-    /// Pontban, a fő képernyő bal felső sarkától.
+    /// In points, from the main screen's top left corner.
     pub fn cursor(_app: &AppHandle) -> Option<(f64, f64)> {
         unsafe {
             let e = CGEventCreate(std::ptr::null());
@@ -231,7 +231,7 @@ mod imp {
     }
 }
 
-/// Linuxon a program csak fejlesztéshez fut, a Tauri saját eszközeivel.
+/// On Linux the app runs only for development, with Tauri's own tools.
 #[cfg(not(any(windows, target_os = "macos")))]
 mod imp {
     use super::*;
@@ -286,7 +286,7 @@ mod imp {
 
 pub use imp::*;
 
-/// Az egér helye a cetlik (logikai) koordinátáiban.
+/// The mouse's place in the notes' (logical) coordinates.
 pub fn cursor_logical(app: &AppHandle, screens: &[Screen]) -> Option<(f64, f64)> {
     let (x, y) = cursor(app)?;
     if cfg!(target_os = "macos") {
@@ -296,7 +296,7 @@ pub fn cursor_logical(app: &AppHandle, screens: &[Screen]) -> Option<(f64, f64)>
     Some(s.to_logical(x, y))
 }
 
-/// A képernyők, elöl a fő.
+/// The screens, the main one first.
 pub fn screens(app: &AppHandle) -> Vec<Screen> {
     let primary = app.primary_monitor().ok().flatten().map(|m| *m.position());
     let mut list: Vec<(bool, Screen)> = app

@@ -17,7 +17,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
-/** A cetli rajza a rendszer felületein. Ott az app betűtípusa csak képként jelenhet meg. */
+/** The note's drawing on the system's surfaces. The app's font can appear there only as a picture. */
 internal class Paper(private val ctx: Context, private val state: State) {
     private val dp = ctx.resources.displayMetrics.density
     private val font: Typeface = (if (state.handwriting) runCatching { ResourcesCompat.getFont(ctx, R.font.patrick_hand) }.getOrNull() else null) ?: Typeface.DEFAULT
@@ -27,13 +27,13 @@ internal class Paper(private val ctx: Context, private val state: State) {
         return Color.rgb(ch(Color.red(a), Color.red(b)), ch(Color.green(a), Color.green(b)), ch(Color.blue(a), Color.blue(b)))
     }
 
-    /** Éjszaka a papír 17%-kal sötétebb; a tárolt szín nem változik. */
+    /** At night the paper is 17% darker; the stored colour does not change. */
     fun color(hex: String): Int {
         val c = runCatching { Color.parseColor(hex) }.getOrDefault(0xFFFFF799.toInt())
         return if (state.dark) mix(c, 0xFF17191C.toInt(), 0.17f) else c
     }
 
-    /** A gépen beállított betűméretből (alapja 12) telefonon jól olvasható méret, ugyanaz, mint a táblán. */
+    /** From the font size set on the computer (12 by default), one easy to read on a phone, the same as on the board. */
     private fun textSize(fontSize: Int, base: Float): Float {
         val size = base * (fontSize / 12f).pow(0.7f) * (if (state.handwriting) 1f else 0.8f)
         return size.coerceIn(13f, 44f) * dp * min(ctx.resources.configuration.fontScale, 1.5f)
@@ -46,7 +46,7 @@ internal class Paper(private val ctx: Context, private val state: State) {
             .setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).setMaxLines(lines).setEllipsize(TextUtils.TruncateAt.END).build()
         val line = p.fontMetrics.let { it.descent - it.ascent }
         val lines = max(1, (height / line).toInt())
-        // A StaticLayout csak a sorok számát korlátozza, ezért a magasságból számoljuk ki.
+        // StaticLayout limits only the number of lines, so we work it out from the height.
         val l = build(lines)
         c.save()
         c.translate(left, if (center) top + max(0f, (height - l.height) / 2) else top)
@@ -54,12 +54,12 @@ internal class Paper(private val ctx: Context, private val state: State) {
         c.restore()
     }
 
-    /** Teljes cetli fejléccel és felhajtott sarokkal, `w`×`h` dp méretben. */
+    /** A whole note with its header and folded corner, `w`×`h` dp large. */
     fun note(text: String, colorHex: String, fontSize: Int, w: Int, h: Int): Bitmap {
         val bmp = Bitmap.createBitmap((w * dp).toInt(), (h * dp).toInt(), Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val paper = color(colorHex)
-        val m = 4 * dp // hely az árnyéknak
+        val m = 4 * dp // room for the shadow
         val (r, b) = Pair(bmp.width - m, bmp.height - m)
         val k = 20 * dp
         val strip = min(36 * dp, b * 0.3f)
@@ -78,7 +78,7 @@ internal class Paper(private val ctx: Context, private val state: State) {
         return bmp
     }
 
-    /** Egy sor a listában vagy az értesítésben; jobbra `end` dp marad a ✓-nak. */
+    /** A row in the list or the notification; `end` dp is left for the ✓ on the right. */
     fun row(text: String, colorHex: String, w: Int, h: Int, end: Int, size: Float = 20f, center: Boolean = true): Bitmap {
         val bmp = Bitmap.createBitmap(max(1, (w * dp).toInt()), max(1, (h * dp).toInt()), Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)

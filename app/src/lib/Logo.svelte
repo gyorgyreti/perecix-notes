@@ -1,6 +1,6 @@
 <script lang="ts">
-  // A Perecix Notes logója a közös szabály szerint (perecix tároló, README, „Logo and app name”): a jel háttér
-  // nélkül, a felirat színében, a nagybetűk magasságának közepén. Minden mérete a betűmérethez igazodik.
+  // The Perecix Notes logo by the shared rule (perecix repository, README, "Logo and app name"): the mark without a
+  // background, in the wordmark's colour, at the middle of the capitals' height. All its sizes follow the font size.
   let { size = 16 }: { size?: number } = $props();
 </script>
 
@@ -23,7 +23,7 @@
   svg {
     height: 1.094em;
     width: 1.054em;
-    /* A betűk vonaláról középre: (1.094em - 0.727em) / 2 */
+    /* From the letters' baseline to the middle: (1.094em - 0.727em) / 2 */
     transform: translateY(0.18em);
     flex: none;
   }

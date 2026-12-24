@@ -1,5 +1,5 @@
-//! Automatikus frissítés a GitHub-kiadások `latest.json`-ja alapján, aláírás-ellenőrzéssel. Indulás után és
-//! 6 óránként néz rá; telepíteni csak a felhasználó kérésére telepít.
+//! Automatic update from the `latest.json` of the GitHub releases, with a signature check. It looks after the start and
+//! every 6 hours; it installs only when the user asks for it.
 
 use std::time::Duration;
 

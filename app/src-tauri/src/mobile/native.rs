@@ -1,5 +1,5 @@
-//! Belépési pontok a Kotlin oldalnak (`Core.kt`). A widget és az időzített munka ezeken át éri el ugyanazt az
-//! állapotot, amit az app; a Kotlin oldal a fájlokat soha nem olvassa vagy írja közvetlenül.
+//! Entry points for the Kotlin side (`Core.kt`). The widget and the scheduled job reach the same state through these
+//! as the app; the Kotlin side never reads or writes the files directly.
 
 use std::path::Path;
 

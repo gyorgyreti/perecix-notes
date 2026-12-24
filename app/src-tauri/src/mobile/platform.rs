@@ -1,10 +1,10 @@
-//! Amit a közös szinkron (`google`) a telefontól kér. Az asztali párja: `platform.rs`.
+//! What the shared sync (`google`) asks of the phone. Its desktop pair: `platform.rs`.
 
 use serde::Serialize;
 
 use super::state::{self, AppState};
 
-/// Az állapot az egész folyamaté, ezért a `Host` csak egy üres fogantyú: ablak nélkül is használható.
+/// The state belongs to the whole process, so `Host` is only an empty handle: it can be used without a window too.
 #[derive(Clone, Copy)]
 pub struct Host;
 
@@ -31,15 +31,15 @@ impl HostExt for Host {
         self.st().app().ok_or(())?.opener().open_url(url, None::<&str>).map_err(|_| ())
     }
     fn device_name(&self) -> String {
-        "telefon".into()
+        "phone".into()
     }
     fn active(&self) -> bool {
         self.st().foreground()
     }
 }
 
-/// A bejelentkezés az app saját, más appnak olvashatatlan mappájában van (az Android-mentésből kihagyva, lásd
-/// a bővítmény `res/xml` szabályait). A felület ugyanaz, mint az asztali `keyring` csomagé.
+/// The sign-in is in the app's own folder, which other apps can't read (left out of Android's backup, see the
+/// plugin's `res/xml` rules). Its interface is the same as that of the `keyring` crate on desktops.
 pub mod keyring {
     use std::io;
     use std::path::PathBuf;

@@ -11,7 +11,7 @@
   let asking = $state(false);
   let area: HTMLTextAreaElement;
 
-  // Amíg itt írnak vagy húznak egy csúszkát, a helyi érték látszik; a változás rövid késéssel mentődik.
+  // While someone types here or drags a slider, the local value is shown; the change is saved after a short delay.
   let draft = $state<Partial<Note>>({});
   let timer: ReturnType<typeof setTimeout> | undefined;
   const shown = $derived({ ...note, ...draft });

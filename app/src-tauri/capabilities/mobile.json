@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/mobile-schema.json",
   "identifier": "mobile",
-  "description": "Csak telefonon: a Kotlin bővítmény parancsai",
+  "description": "Only on phones: the Kotlin plugin's commands",
   "platforms": ["android"],
   "windows": ["main"],
   "permissions": ["notes-mobile:default"]

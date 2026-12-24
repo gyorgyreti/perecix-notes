@@ -1,4 +1,4 @@
-//! A tálcaikon a menüjével és a cetlik jobb klikkes menüje.
+//! The tray icon with its menu, and the notes' right-click menu.
 
 use std::sync::atomic::Ordering;
 
@@ -59,7 +59,7 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// A tálcaikon, a súgója és a menüje az aktuális állapot és nyelv szerint.
+/// The tray icon, its tooltip and menu by the current state and language.
 pub fn refresh_tray(app: &AppHandle) {
     let a = app.clone();
     let _ = app.run_on_main_thread(move || {
@@ -83,7 +83,7 @@ pub fn refresh_tray(app: &AppHandle) {
     });
 }
 
-/// A cetli jobb klikkes menüje. Az elemek azonosítója: `note:<cetli>:<mező>:<érték>`.
+/// The note's right-click menu. The items' identifier: `note:<note>:<field>:<value>`.
 fn note_menu(app: &AppHandle, n: &Note) -> tauri::Result<Menu<Wry>> {
     let st = app.state::<AppState>();
     let tr = |k: &str| st.tr(k);
@@ -145,7 +145,7 @@ pub fn on_event(app: &AppHandle, event: &str) {
             "topmost" => json!({ "topmost": value == "true" }),
             "hide" => json!({ "visible": false }),
             "delete" => {
-                // A rákérdezés magán a cetlin jelenik meg.
+                // The question appears on the note itself.
                 let _ = app.emit_to(format!("note-{id}").as_str(), "ask-delete", ());
                 return;
             }

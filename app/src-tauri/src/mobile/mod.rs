@@ -1,5 +1,5 @@
-//! A telefonos program. A cetlik állapota a folyamaté, nem az ablaké: a widget és az időzített szinkron akkor is
-//! ezt használja, amikor az app nincs megnyitva (`native`).
+//! The phone app. The state of the notes belongs to the process, not to the window: the widget and the scheduled sync
+//! use it too when the app is not open (`native`).
 
 mod commands;
 #[cfg(target_os = "android")]
@@ -54,5 +54,5 @@ pub fn run() {
             commands::update_install,
         ])
         .run(tauri::generate_context!())
-        .expect("a Perecix Notes nem indult el");
+        .expect("Perecix Notes did not start");
 }

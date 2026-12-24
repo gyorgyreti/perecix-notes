@@ -1,5 +1,5 @@
-//! A Rust oldalon megjelenő szövegek (tálca, jobb klikkes menü, hibák) magyarul és angolul.
-//! A felület szövegei: `app/src/lib/i18n.ts`.
+//! The texts shown by the Rust side (tray, right-click menu, errors) in Hungarian and English.
+//! The interface's texts: `app/src/lib/i18n.ts`.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lang {
@@ -8,7 +8,7 @@ pub enum Lang {
 }
 
 impl Lang {
-    /// A beállítás (`system`, `hu`, `en`) szerinti nyelv; `system` esetén a rendszeré.
+    /// The language by the setting (`system`, `hu`, `en`); for `system` the system's.
     pub fn resolve(setting: &str) -> Self {
         match setting {
             "hu" => Lang::Hu,
@@ -93,7 +93,7 @@ const TEXTS: &[(&str, &str, &str)] = &[
 
 pub fn t(lang: Lang, key: &str) -> &'static str {
     let row = TEXTS.iter().find(|r| r.0 == key);
-    debug_assert!(row.is_some(), "hiányzó szöveg: {key}");
+    debug_assert!(row.is_some(), "missing text: {key}");
     row.map(|r| if lang == Lang::Hu { r.1 } else { r.2 }).unwrap_or("")
 }
 
@@ -105,7 +105,7 @@ mod tests {
     fn every_text_exists_once_in_both_languages() {
         for (i, (k, hu, en)) in TEXTS.iter().enumerate() {
             assert!(!hu.is_empty() && !en.is_empty(), "{k}");
-            assert!(!TEXTS[i + 1..].iter().any(|r| r.0 == *k), "kétszer: {k}");
+            assert!(!TEXTS[i + 1..].iter().any(|r| r.0 == *k), "twice: {k}");
         }
     }
 
@@ -116,7 +116,7 @@ mod tests {
         for src in sources {
             for part in src.split("tr(\"").skip(1) {
                 let key = part.split('"').next().unwrap();
-                assert!(TEXTS.iter().any(|r| r.0 == key), "nincs ilyen szöveg: {key}");
+                assert!(TEXTS.iter().any(|r| r.0 == key), "there is no such text: {key}");
                 found += 1;
             }
         }

@@ -26,7 +26,7 @@ import kotlin.concurrent.thread
 
 private const val NOTIFY = "notify"
 
-/** A megnyitott app és a rendszer közti kapcsolat: honnan indították, billentyűzet, engedély, rendszersávok. */
+/** The link between the open app and the system: where it was started from, keyboard, permission, system bars. */
 @TauriPlugin(permissions = [Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = NOTIFY)])
 class NotesPlugin(private val activity: Activity) : Plugin(activity) {
     private var web: WebView? = null
@@ -36,7 +36,7 @@ class NotesPlugin(private val activity: Activity) : Plugin(activity) {
         web = webView
         Core.ready(activity)
         route = activity.intent?.getStringExtra(Surfaces.ROUTE)
-        // A lap a rendszersávok és a billentyűzet közötti helyet kapja meg, így a gombok mindig elérhetők.
+        // The page gets the room between the system bars and the keyboard, so the buttons can always be reached.
         val root = activity.findViewById<View>(android.R.id.content)
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, i ->
             val b = i.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
@@ -57,14 +57,14 @@ class NotesPlugin(private val activity: Activity) : Plugin(activity) {
         Core.ready(activity).foreground(true)
     }
 
-    /** Háttérbe kerüléskor a rendszer bármikor megállíthatja a folyamatot: a feltöltést egy időzített munka fejezi be. */
+    /** In the background the system can stop the process at any time: a scheduled job finishes the upload. */
     override fun onStop(activity: AppCompatActivity) {
         Core.foreground(false)
         val app = activity.applicationContext
         Thread { if (State.read(app).signedIn) SyncWorker.soon(app) }.start()
     }
 
-    /** A widgetről vagy értesítésről kért képernyő; egyszer adja vissza. */
+    /** The screen asked for by a widget or a notification; returned once. */
     @Command
     fun route(invoke: Invoke) {
         val r = JSObject()
@@ -84,7 +84,7 @@ class NotesPlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
-    /** Szabad-e értesítést kitenni; ha még nem kérdeztük, most kérdezi meg az Android. */
+    /** Whether a notification may be shown; if we have not asked yet, Android asks now. */
     @Command
     fun notifications(invoke: Invoke) {
         if (Build.VERSION.SDK_INT >= 33 && !allowed()) requestPermissionForAlias(NOTIFY, invoke, "answered") else answered(invoke)
@@ -97,7 +97,7 @@ class NotesPlugin(private val activity: Activity) : Plugin(activity) {
 
     private fun allowed() = NotificationManagerCompat.from(activity).areNotificationsEnabled()
 
-    /** Widget kitétele a kezdőképernyőre: `id` esetén az a cetli, különben az egész lista. A rendszer még rákérdez. */
+    /** Puts a widget on the home screen: that note for an `id`, otherwise the whole list. The system still asks. */
     @Command
     fun widget(invoke: Invoke) {
         val note = invoke.getArgs().optString("id")
@@ -115,7 +115,7 @@ class NotesPlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
-    /** A rendszersávok az app témáját követik. */
+    /** The system bars follow the app's theme. */
     @Command
     fun theme(invoke: Invoke) {
         val a = invoke.getArgs()
@@ -135,7 +135,7 @@ class NotesPlugin(private val activity: Activity) : Plugin(activity) {
     fun refresh(invoke: Invoke) {
         val app = activity.applicationContext
         Thread {
-            runCatching { Surfaces.refresh(app) }.onFailure { android.util.Log.e("PerecixNotes", "widgetek", it) }
+            runCatching { Surfaces.refresh(app) }.onFailure { android.util.Log.e("PerecixNotes", "widgets", it) }
             invoke.resolve()
         }.start()
     }

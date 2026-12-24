@@ -1,6 +1,6 @@
-//! Google-bejelentkezés (OAuth asztali kliens, PKCE, visszahívás a 127.0.0.1-re) és a Drive rejtett
-//! alkalmazásmappája (`drive.appdata`): a program a Drive-ból mást nem lát. Az összefésülés a
-//! `notes_core::sync`-ben van. Az asztali program és a telefon is ezt használja: ami eltér, a `platform::Host`-ban van.
+//! Google sign-in (OAuth desktop client, PKCE, callback to 127.0.0.1) and Drive's hidden app folder
+//! (`drive.appdata`): the app sees nothing else of the Drive. The merge is in
+//! `notes_core::sync`. The desktop app and the phone both use this: what differs is in `platform::Host`.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -24,8 +24,8 @@ const FILES: &str = "https://www.googleapis.com/drive/v3/files";
 const UPLOAD: &str = "https://www.googleapis.com/upload/drive/v3/files";
 const SCOPE_DRIVE: &str = "https://www.googleapis.com/auth/drive.appdata";
 const KEYRING: (&str, &str) = ("Perecix Notes", "google-refresh-token");
-/// Változás nélkül ilyen sűrűn nézi meg, módosult-e a Drive-on lévő fájl; változás után eleinte sűrűbben,
-/// hogy a másik gépen folytatott munka hamar átérjen.
+/// Without changes it checks this often whether the file on Drive was modified; after a change more often at first,
+/// so that work continued on the other computer gets over soon.
 const IDLE: u64 = 10;
 const BURST: [u64; 14] = [1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 5, 8];
 
@@ -36,9 +36,9 @@ pub struct Status {
     pub need_relogin: bool,
     pub email: String,
     pub busy: bool,
-    /// Szövegkulcs (lásd `i18n`), üres, ha nincs hiba.
+    /// A text key (see `i18n`), empty if there is no error.
     pub error: String,
-    /// Unix-idő másodpercben, 0, ha ebben az indításban még nem volt.
+    /// Unix time in seconds, 0 if there has been none since this start.
     pub last_sync: f64,
 }
 
@@ -48,7 +48,7 @@ pub struct Sync {
     status: Mutex<Status>,
     access: Mutex<Option<(String, Instant)>>,
     dirty: AtomicBool,
-    /// Szinkron, bejelentkezés és kijelentkezés egyszerre nem futhat.
+    /// Syncing, signing in and signing out can't run at the same time.
     gate: tokio::sync::Mutex<()>,
 }
 
@@ -60,7 +60,7 @@ impl Sync {
     pub fn kick(&self) {
         self.notify.notify_one();
     }
-    /// Sikertelen kör után: a helyi változás feltöltése még hátravan.
+    /// After a failed round: the local change still has to be uploaded.
     #[cfg_attr(desktop, allow(dead_code))]
     pub fn retry_later(&self) {
         self.dirty.store(true, Ordering::SeqCst);
@@ -83,7 +83,7 @@ impl From<reqwest::Error> for Error {
     }
 }
 
-// --- kliens és kulcstár ---
+// --- client and keychain ---
 
 #[derive(Clone, Deserialize)]
 struct Client {
@@ -99,8 +99,8 @@ fn parse_client(raw: &str) -> Option<Client> {
     serde_json::from_str::<File>(raw).ok().map(|f| f.installed)
 }
 
-/// Az adatmappába tett `google_client.json` elsőbbséget kap a beépítettel szemben: a régi programból átvett
-/// bejelentkezés ahhoz a klienshez tartozik, amelyikkel készült.
+/// A `google_client.json` put into the data folder comes before the built-in one: a sign-in taken over from the
+/// old program belongs to the client it was made with.
 fn client(app: &Host) -> Option<Client> {
     let own = std::fs::read_to_string(app.st().data_dir.join("google_client.json")).ok();
     own.as_deref().and_then(parse_client).or_else(|| option_env!("GOOGLE_CLIENT_JSON").and_then(parse_client))
@@ -119,7 +119,7 @@ pub fn save_refresh_token(t: &str) -> bool {
 }
 
 fn http() -> reqwest::Client {
-    reqwest::Client::builder().timeout(Duration::from_secs(25)).user_agent("PerecixNotes/1").build().expect("HTTP-kliens")
+    reqwest::Client::builder().timeout(Duration::from_secs(25)).user_agent("PerecixNotes/1").build().expect("HTTP client")
 }
 
 fn set_status(app: &Host, f: impl FnOnce(&mut Status)) {
@@ -132,7 +132,7 @@ fn set_status(app: &Host, f: impl FnOnce(&mut Status)) {
     app.send("sync", s);
 }
 
-/// Indításkor: a legutóbbi fiók cetlijei látszanak, akkor is, ha a bejelentkezés közben lejárt.
+/// At start: the notes of the last account are shown, even if the sign-in has expired meanwhile.
 pub fn init(app: &Host) {
     let st = app.st();
     let account = st.settings.lock().account.clone();
@@ -152,7 +152,7 @@ pub fn init(app: &Host) {
     st.sync.dirty.store(true, Ordering::SeqCst);
 }
 
-// --- bejelentkezés ---
+// --- sign-in ---
 
 fn random_urlsafe(n: usize) -> String {
     let mut b = vec![0u8; n];
@@ -171,7 +171,7 @@ struct TokenResp {
     id_token: Option<String>,
 }
 
-/// Az id_token közvetlenül a Google-től jön TLS-en, ezért elég kiolvasni belőle a címet.
+/// The id_token comes directly from Google over TLS, so it is enough to read the address from it.
 fn email_of(t: &TokenResp) -> Option<String> {
     let payload = t.id_token.as_deref()?.split('.').nth(1)?;
     let v: serde_json::Value = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(payload.trim_end_matches('=')).ok()?).ok()?;
@@ -189,7 +189,7 @@ async fn authorize(app: &Host, c: &Client, hint: Option<&str>) -> Result<TokenRe
     let verifier = random_urlsafe(48);
     let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
     let state = random_urlsafe(18);
-    let mut url = url::Url::parse(AUTH_URL).expect("állandó cím");
+    let mut url = url::Url::parse(AUTH_URL).expect("constant address");
     url.query_pairs_mut()
         .append_pair("client_id", &c.client_id)
         .append_pair("redirect_uri", &redirect)
@@ -226,7 +226,7 @@ pub async fn login(app: &Host) -> Result<(), String> {
     let c = client(app).ok_or_else(|| st.tr("e_no_client"))?;
     let mut tok = authorize(app, &c, None).await?;
     if !has_drive_scope(&tok) {
-        // Fiókváltáskor a Google elsőre néha csak az azonosítást adja meg: egyszer újrakérjük ugyanattól a fióktól.
+        // When the account is switched, Google sometimes gives only the identification at first: we ask the same account once more.
         let email = email_of(&tok).unwrap_or_default();
         tok = authorize(app, &c, Some(&email)).await?;
     }
@@ -245,8 +245,8 @@ pub async fn login(app: &Host) -> Result<(), String> {
     Ok(())
 }
 
-/// Kijelentkezés erről a gépről. A Google-hozzáférést nem vonjuk vissza, mert az a fiók többi gépén is
-/// leállítaná a szinkront.
+/// Signs out on this computer. We do not revoke the access at Google, because that would stop syncing on the
+/// account's other computers too.
 pub async fn logout(app: &Host) {
     let st = app.st();
     let _gate = st.sync.gate.lock().await;
@@ -271,7 +271,7 @@ fn switch_account(app: &Host, email: &str) {
     crate::state::info_changed(app);
 }
 
-/// A visszahívás paraméterei: (kód vagy hiba), ha a kérés a miénk (jó a `state`).
+/// The callback's parameters: (code or error), if the request is ours (the `state` is right).
 fn callback(request: &str, expected_state: &str) -> Option<Result<String, String>> {
     let path = request.split_whitespace().nth(1)?;
     let url = url::Url::parse(&format!("http://127.0.0.1{path}")).ok()?;
@@ -360,7 +360,7 @@ impl Drive for GoogleDrive {
         let r = self.http.patch(format!("{UPLOAD}/{id}")).query(&[("uploadType", "media"), ("fields", "id,version")]);
         match check(r.bearer_auth(&self.token).header("Content-Type", "application/json").body(body.clone())).await {
             Ok(resp) => file_from(resp).await,
-            Err(Error::Http(404)) => self.create(body).await, // közben törölték
+            Err(Error::Http(404)) => self.create(body).await, // deleted meanwhile
             Err(e) => Err(e),
         }
     }
@@ -391,7 +391,7 @@ async fn access_token(app: &Host) -> Result<String, Error> {
     Ok(tok.access_token)
 }
 
-/// Egy szinkronkör; a válasz: változott-e bármi, itt vagy a Drive-on.
+/// One round of syncing; the answer: whether anything changed, here or on Drive.
 pub async fn run_once(app: &Host) -> Result<bool, Error> {
     let st = app.st();
     let _gate = st.sync.gate.lock().await;
@@ -402,7 +402,7 @@ pub async fn run_once(app: &Host) -> Result<bool, Error> {
     let token = access_token(app).await?;
     let out = match sync_once(&GoogleDrive { http: http(), token }, &st.store, &st.sync.dirty, &host).await {
         Err(Error::Http(401)) => {
-            // Idő előtt lejárt hozzáférés: egyszer újat kérünk.
+            // Access expired early: we ask for a new one once.
             *st.sync.access.lock() = None;
             st.sync.dirty.store(true, Ordering::SeqCst);
             let token = access_token(app).await?;
@@ -416,12 +416,12 @@ pub async fn run_once(app: &Host) -> Result<bool, Error> {
     Ok(out.changed)
 }
 
-/// Egy szinkronkör eredménye az állapotban.
+/// The result of a round of syncing in the state.
 pub fn finished(app: &Host, result: &Result<bool, Error>) {
     set_status(app, |s| {
         s.busy = false;
         match result {
-            // Közben kijelentkezhettek: akkor nincs mit jelezni.
+            // The user may have signed out meanwhile: then there is nothing to report.
             Ok(_) if s.signed_in => {
                 s.error.clear();
                 s.last_sync = notes_core::now();
@@ -448,10 +448,10 @@ pub fn spawn(app: Host) {
                 _ = tokio::time::sleep(Duration::from_secs(wait)) => false,
             };
             if woken {
-                // Gépelés közben a gyors egymás utáni változások egy feltöltésbe kerülnek.
+                // While typing, quick changes one after the other go into one upload.
                 tokio::time::sleep(Duration::from_millis(900)).await;
             }
-            // A telefonon a háttérben nem kérdezgetjük a Drive-ot, azt a rendszer időzített munkája végzi.
+            // On the phone we do not keep asking Drive in the background, the system's scheduled job does that.
             if !st.sync.status.lock().signed_in || !app.active() {
                 wait = IDLE;
                 continue;
@@ -498,9 +498,9 @@ mod tests {
 
     #[test]
     fn email_from_token() {
-        let id = format!("x.{}.y", URL_SAFE_NO_PAD.encode(r#"{"email":"Uj@Example.com"}"#));
+        let id = format!("x.{}.y", URL_SAFE_NO_PAD.encode(r#"{"email":"New@Example.com"}"#));
         let t = TokenResp { access_token: "a".into(), expires_in: 1, refresh_token: None, scope: format!("openid {SCOPE_DRIVE}"), id_token: Some(id) };
-        assert_eq!(email_of(&t).as_deref(), Some("uj@example.com"));
+        assert_eq!(email_of(&t).as_deref(), Some("new@example.com"));
         assert!(has_drive_scope(&t));
     }
 }

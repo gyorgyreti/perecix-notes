@@ -15,7 +15,7 @@ import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 
-/** Minden hely, ahol az appon kívül cetli látszik: a widgetek és az „Elöl tartom” értesítések. */
+/** Every place outside the app where a note is shown: the widgets and the "Keep in front" notifications. */
 internal object Surfaces {
     private const val CHANNEL = "front"
     private const val TAG = "note"
@@ -34,10 +34,10 @@ internal object Surfaces {
         return listOf(NoteWidget::class.java, ListWidget::class.java).any { m.getAppWidgetIds(ComponentName(ctx, it)).isNotEmpty() }
     }
 
-    /** Az app megnyitása egy képernyőn: `note/<azonosító>`, `new` vagy üres (tábla). */
+    /** Opens the app on a screen: `note/<identifier>`, `new` or empty (board). */
     fun openIntent(ctx: Context, route: String): Intent =
         (ctx.packageManager.getLaunchIntentForPackage(ctx.packageName) ?: Intent())
-            .setData(Uri.parse("perecix-notes:$route")) // enélkül a különböző cetlik indítása ugyanaz lenne
+            .setData(Uri.parse("perecix-notes:$route")) // without this, starting different notes would be the same
             .putExtra(ROUTE, route)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
 
@@ -69,12 +69,12 @@ internal object Surfaces {
                 .setCustomContentView(small)
                 .setCustomBigContentView(big)
                 .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC) // kérésre van kint, ezért a zárolt képernyőn is olvasható
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC) // shown on request, so it can be read on the lock screen too
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setSilent(true)
                 .setShowWhen(false)
-                .setGroup(n.id) // több kitűzött cetli ne csússzon össze egy sorba
+                .setGroup(n.id) // several pinned notes should not slide into one row
                 .setContentIntent(open(ctx, "note/${n.id}"))
                 .setDeleteIntent(ActionReceiver.intent(ctx, ActionReceiver.UNPIN, n.id))
                 .addAction(R.drawable.ic_tick, state.text("done"), ActionReceiver.intent(ctx, ActionReceiver.FINISH, n.id))
@@ -82,27 +82,27 @@ internal object Surfaces {
             try {
                 nm.notify(TAG, n.id.hashCode(), b.build())
             } catch (e: SecurityException) {
-                Log.w("PerecixNotes", "nincs értesítési engedély", e)
+                Log.w("PerecixNotes", "no permission for notifications", e)
             }
         }
     }
 }
 
-/** Egy munka a főszálon kívül, amíg a rendszer életben tartja a fogadót (legfeljebb kb. 10 másodperc). */
+/** Work outside the main thread, while the system keeps the receiver alive (about 10 seconds at most). */
 internal fun BroadcastReceiver.offMain(work: () -> Unit) {
     val pending = goAsync()
     Thread {
         try {
             work()
         } catch (e: Throwable) {
-            Log.e("PerecixNotes", "háttérmunka", e)
+            Log.e("PerecixNotes", "background work", e)
         } finally {
             pending.finish()
         }
     }.start()
 }
 
-/** A ✓ a widgeten, a „Kész” és a „Leveszem” az értesítésen. */
+/** The ✓ on the widget, "Done" and "Take down" on the notification. */
 class ActionReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val id = intent.getStringExtra("id") ?: return
@@ -131,7 +131,7 @@ class ActionReceiver : BroadcastReceiver() {
             if (action == FINISH) SyncWorker.soon(ctx)
         }
 
-        /** Az appból kitett widget helye megvan: a rendszer ehhez írja hozzá a widget számát, ezért módosítható. */
+        /** A widget placed from the app has its place: the system adds the widget's number to this, so it can be changed. */
         internal fun placed(ctx: Context, note: String): PendingIntent {
             val i = Intent(ctx, ActionReceiver::class.java).setAction(PLACED).setData(Uri.parse("perecix-notes:$note")).putExtra("id", note)
             return PendingIntent.getBroadcast(ctx, 0, i, PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
@@ -144,7 +144,7 @@ class ActionReceiver : BroadcastReceiver() {
     }
 }
 
-/** Újraindítás és frissítés után az elöl tartott cetlik értesítéseit újra ki kell tenni. */
+/** After a restart and an update the notifications of the notes kept in front have to be shown again. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) offMain { Surfaces.refresh(ctx) }

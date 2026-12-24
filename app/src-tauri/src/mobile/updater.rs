@@ -1,5 +1,5 @@
-//! Androidon a frissítés az új APK letöltése és telepítése. Az app a GitHub-kiadás leírásából tudja meg, van-e
-//! újabb APK; a „Frissítés most” a böngészőben nyitja meg, a telepítést az Android kérdezi meg.
+//! On Android an update means downloading and installing the new APK. The app learns from the GitHub release's description
+//! whether there is a newer APK; "Update now" opens it in the browser, and Android asks about the install.
 
 use std::time::Duration;
 

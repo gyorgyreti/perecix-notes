@@ -8,7 +8,7 @@ const [view, ...rest] = location.hash.replace(/^#/, '').split('/');
 const target = document.getElementById('app')!;
 document.body.dataset.view = view;
 
-// A nyelv és a téma ismeretében rajzolunk először, hogy ne villanjon fel más nyelven.
+// We draw first when the language and the theme are known, so that it does not flash in another language.
 startInfo().then(async () => {
   if (view === 'note') mount(Note, { target, props: { id: rest[0] } });
   else if (view === 'phone') mount((await import('./phone/Phone.svelte')).default, { target });

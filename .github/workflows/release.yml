@@ -1,7 +1,7 @@
-# Kiadás: aláírt Windows- és macOS-telepítő és androidos APK készül, és GitHub-kiadásként jelenik meg a latest.json-nal együtt.
-# A programba épített frissítő innen tölti le az újabb verziót (aláírás-ellenőrzéssel). A verziószám az
-# app/src-tauri/tauri.conf.json-ban van.
-name: Kiadás
+# Release: signed Windows and macOS installers and an Android APK are made, and come out as a GitHub release with latest.json.
+# The updater built into the app downloads the newer version from here (checking its signature). The version number is in
+# app/src-tauri/tauri.conf.json.
+name: Release
 
 on:
   push:
@@ -9,23 +9,23 @@ on:
   workflow_dispatch:
     inputs:
       platform:
-        # Ha az egyik géptípusra várni kell, a másik kiadható előbb; a hiányzó később ugyanahhoz a
-        # kiadáshoz és latest.json-hoz adódik hozzá.
-        description: Melyik asztali rendszerre
+        # If one of the machine types has to be waited for, the other can be released first; the missing one is added later
+        # to the same release and latest.json.
+        description: Which desktop system
         type: choice
-        options: [mind, windows-latest, macos-15-intel]
-        default: mind
+        options: [all, windows-latest, macos-15-intel]
+        default: all
 
 permissions:
   contents: write
 
-# A macOS-változat inteles gépen épül mindkét géptípusra: az Apple Silicon-os gépekre gyakran órákat kell várni.
+# The macOS version is built on an Intel machine for both processor types: Apple silicon machines often take hours to come.
 jobs:
   release:
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON((inputs.platform || 'mind') == 'mind' && '["windows-latest","macos-15-intel"]' || format('["{0}"]', inputs.platform)) }}
+        platform: ${{ fromJSON((inputs.platform || 'all') == 'all' && '["windows-latest","macos-15-intel"]' || format('["{0}"]', inputs.platform)) }}
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v5
@@ -42,10 +42,10 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: A mag tesztjei
+      - name: Core tests
         run: cargo test -p notes-core
 
-      - name: Felület csomagjai
+      - name: Interface packages
         working-directory: app
         run: npm ci
 
@@ -59,19 +59,19 @@ jobs:
           projectPath: app
           tagName: v__VERSION__
           releaseName: Perecix Notes __VERSION__
-          releaseBody: "Telepítés: Windowson a *_x64-setup.exe, macOS-en a *.dmg (Apple Siliconra és Intelre is). A régi Post-it program cetlijeit az első indításkor magától átveszi. A már telepített program magától felajánlja a frissítést.\n\nInstall: *_x64-setup.exe on Windows, *.dmg on macOS (Apple Silicon and Intel). Notes from the old Post-it program come over by themselves at the first start. An installed copy offers the update by itself."
+          releaseBody: "Install: *_x64-setup.exe on Windows, *.dmg on macOS (Apple silicon and Intel). Notes from the old Post-it program come over by themselves at the first start. An installed copy offers the update by itself.\n\nTelepítés: Windowson a *_x64-setup.exe, macOS-en a *.dmg (Apple Siliconra és Intelre is). A régi Post-it program cetlijeit az első indításkor magától átveszi. A már telepített program magától felajánlja a frissítést."
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.platform == 'macos-15-intel' && '--target universal-apple-darwin --bundles app,dmg' || '--bundles nsis' }}
 
-  # Az APK csak a végleges kulccsal aláírva kerül a kiadásba: a próbakulcsosra nem lehetne frissítést telepíteni.
+  # The APK goes into the release only if it is signed with the final key: one with a throwaway key could not be updated.
   android:
     needs: release
     if: ${{ !cancelled() && inputs.platform != 'macos-15-intel' }}
     uses: ./.github/workflows/android.yml
     secrets: inherit
 
-  android-feltoltes:
+  android-upload:
     needs: android
     if: ${{ !cancelled() && needs.android.result == 'success' }}
     runs-on: ubuntu-latest
@@ -79,15 +79,15 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
         with:
-          name: Perecix-Notes-android-telefon
+          name: Perecix-Notes-android-phone
           path: out
-      - name: Feltöltés a kiadáshoz
+      - name: Upload to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
           if [ ! -f "out/perecix-notes-$version.apk" ]; then
-            echo "::warning title=Android::nincs ANDROID_KEYSTORE, ezért az APK kimaradt a kiadásból"
+            echo "::warning title=Android::no ANDROID_KEYSTORE, so the APK was left out of the release"
             exit 0
           fi
           gh release upload "v$version" "out/perecix-notes-$version.apk" --clobber --repo "$GITHUB_REPOSITORY"

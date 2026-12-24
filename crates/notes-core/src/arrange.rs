@@ -1,4 +1,4 @@
-//! A látható cetlik elrendezése a fő képernyőn.
+//! Arranging the visible notes on the main screen.
 
 use rand::Rng;
 
@@ -36,7 +36,7 @@ pub fn arrange(mode: &str, notes: &[Note], area: Rect) -> Vec<(String, Patch)> {
             let (cw, mut ch) = (max_w + gap, max_h + gap);
             let cols = (((r - l + gap) / cw).floor() as usize).max(1);
             let rows = count.div_ceil(cols);
-            // Ha nem fér ki, a sorok átfedik egymást.
+            // If they do not fit, the rows overlap.
             if rows > 1 && rows as f64 * ch > b - t {
                 ch = ((b - t - max_h) / (rows - 1) as f64).max(60.0);
             }
@@ -81,7 +81,7 @@ pub fn arrange(mode: &str, notes: &[Note], area: Rect) -> Vec<(String, Patch)> {
             }
         }
         "board" => {
-            // Parafatábla: rácsba osztva, véletlen eltolással és döntéssel.
+            // Cork board: divided into a grid, with random offsets and tilts.
             let mut rng = rand::thread_rng();
             let cols = (((r - l) / (max_w + 2.0 * gap)).floor() as usize).max(1);
             let rows = count.div_ceil(cols);
