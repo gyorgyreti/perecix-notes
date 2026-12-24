@@ -59,7 +59,8 @@ class NotesPlugin(private val activity: Activity) : Plugin(activity) {
 
     /** In the background the system can stop the process at any time: a scheduled job finishes the upload. */
     override fun onStop(activity: AppCompatActivity) {
-        Core.foreground(false)
+        // Android can restart the window right after the start, before the notes are open.
+        Core.ready(activity).foreground(false)
         val app = activity.applicationContext
         Thread { if (State.read(app).signedIn) SyncWorker.soon(app) }.start()
     }
