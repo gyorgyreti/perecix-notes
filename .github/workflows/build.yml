@@ -1,6 +1,9 @@
 # Tests, the installers of every system, and trials on clean machines, all side by side. A release (release.yml) publishes
 # these very files, so nothing is built twice: content that has passed once (a pull request) is not built again when it
 # gets to main or is released. How deep the trials go depends on what changed since the last release (scope.py).
+# The APK may come from a computer of our own, which makes and tries it faster, along with the installer of its own system: our
+# Mac's (build-here.sh) or our PC's (build-here-windows.sh). Then they are only waited for here, and each installer is tried
+# here on a clean machine. What nobody has started there is made here.
 # The installers are at the run's page, under "Artifacts" (signed in to GitHub).
 name: Build
 
@@ -37,14 +40,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      contents: write   # without it the draft of build-here.sh can't be seen; a pull request from a fork never gets it
+      contents: write   # without it the drafts of our own computers can't be seen; a pull request from a fork never gets it
       actions: read
     outputs:
       key: ${{ steps.plan.outputs.key }}
       build: ${{ steps.plan.outputs.build }}
       depth: ${{ steps.plan.outputs.depth }}
       android: ${{ steps.plan.outputs.android }}
-      here: ${{ steps.plan.outputs.here }}
+      here: ${{ steps.plan.outputs.here }}     # mac, windows, or nothing: the computer of our own that is working on it
+      draft: ${{ steps.plan.outputs.draft }}
     steps:
       - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
@@ -65,9 +69,14 @@ jobs:
             fi ;;
           esac
           echo "build=$build" >> "$GITHUB_OUTPUT"
-          # is our own Mac working on it?
-          if [ -z "$FULL" ] && gh release view "local-$key" > /dev/null 2>&1; then
-            echo "here=yes" >> "$GITHUB_OUTPUT"; echo "::notice title=Our own Mac::the Mac's installer and the APK come from there"
+          # is a computer of our own working on it?
+          if [ -z "$FULL" ]; then
+            for at in "mac local-$key" "windows local-windows-$key"; do
+              read -r here draft <<< "$at"
+              gh release view "$draft" > /dev/null 2>&1 || continue
+              printf 'here=%s\ndraft=%s\n' "$here" "$draft" >> "$GITHUB_OUTPUT"
+              echo "::notice title=Our own computer::the installer for $here and the APK come from there"; break
+            done
           fi
 
   tests:
@@ -90,7 +99,7 @@ jobs:
 
   windows:
     needs: plan
-    if: needs.plan.outputs.build == 'yes'
+    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here != 'windows'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -125,7 +134,7 @@ jobs:
   # One installer for both kinds of Mac. It is made on an Intel one: the Apple silicon machines may keep us waiting for hours.
   macos:
     needs: plan
-    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here != 'yes'
+    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here != 'mac'
     runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
@@ -161,7 +170,7 @@ jobs:
 
   android:
     needs: plan
-    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here != 'yes'
+    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here == ''
     strategy:
       fail-fast: false
       matrix:
@@ -257,42 +266,66 @@ jobs:
         if: always()
         with: { name: "screenshots-android-${{ matrix.part }}", path: screenshots }
 
-  # What our own Mac has made and tried (build-here.sh). The APK gets its signature here: that computer has no signing key.
-  from-our-mac:
+  # What our own Mac or PC has made and tried (build-here.sh, build-here-windows.sh). The APK gets its signature here: those
+  # computers have no signing key.
+  from-our-computer:
     needs: plan
-    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here == 'yes'
+    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here != ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: write
     env:
-      DRAFT: local-${{ needs.plan.outputs.key }}
+      DRAFT: ${{ needs.plan.outputs.draft }}
       GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v5
       - name: Wait for it
         run: |
-          until gh release download "$DRAFT" --pattern ready.json --dir mac 2> /dev/null; do
-            gh release view "$DRAFT" > /dev/null || { echo "::error title=Our own Mac::it has given up. Run all the jobs again, and GitHub makes everything"; exit 1; }
+          until gh release download "$DRAFT" --pattern ready.json --dir made 2> /dev/null; do
+            gh release view "$DRAFT" > /dev/null || { echo "::error title=Our own computer::it has given up. Run all the jobs again, and GitHub makes everything"; exit 1; }
             sleep 5
           done
-          gh release download "$DRAFT" --dir mac --clobber
-          cat mac/ready.json
-          jq -e --argjson wanted '${{ needs.plan.outputs.android }}' '$wanted - .android == []' mac/ready.json || { echo "::error title=Our own Mac::it has not made every trial wanted here: ${{ join(fromJSON(needs.plan.outputs.android)) }}"; exit 1; }
-          mkdir package && mv mac/*.dmg mac/*.app.tar.gz package/
+          gh release download "$DRAFT" --dir made --clobber
+          cat made/ready.json
+          jq -e --argjson wanted '${{ needs.plan.outputs.android }}' '$wanted - .android == []' made/ready.json || { echo "::error title=Our own computer::it has not made every trial wanted here: ${{ join(fromJSON(needs.plan.outputs.android)) }}"; exit 1; }
+          mkdir package
+          case ${{ needs.plan.outputs.here }} in
+            mac) mv made/*.dmg made/*.app.tar.gz package/ ;;
+            windows) mv made/*-setup.exe package/ ;;
+          esac
       - name: Signing
         env: *keystore
-        run: .github/scripts/sign-apk.sh mac/unsigned.apk out
+        run: .github/scripts/sign-apk.sh made/unsigned.apk out
       - uses: actions/upload-artifact@v5
-        with: { name: Perecix-Notes-mac, path: package/*, if-no-files-found: error }
+        with: { name: "Perecix-Notes-${{ needs.plan.outputs.here }}", path: package/*, if-no-files-found: error }
       - uses: actions/upload-artifact@v5
         with: { name: Perecix-Notes-android-phone, path: "out/*.apk", if-no-files-found: error }
       - run: gh release delete "$DRAFT" --yes
 
+  windows-trial:
+    needs: [plan, from-our-computer]
+    if: needs.plan.outputs.here == 'windows'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: Perecix-Notes-windows, path: package }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - name: Moving over from the old Post-it program, use, uninstall
+        timeout-minutes: 8
+        shell: pwsh
+        run: .github/scripts/windows-trial.ps1 -Setup (Get-Item package\*-setup.exe).FullName -Shots screenshots
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: screenshots-windows, path: screenshots }
+
   # It asks for a machine at once, as few Macs are free at a time, and waits on that for the files.
   macos-trial:
     needs: plan
-    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here == 'yes'
+    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here == 'mac'
     runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
@@ -300,7 +333,7 @@ jobs:
       - name: Wait for the files
         run: |
           until gh run download "$GITHUB_RUN_ID" --name Perecix-Notes-mac --dir package 2> /dev/null; do
-            [ "$(gh run view "$GITHUB_RUN_ID" --json jobs --jq '.jobs[] | select(.name == "from-our-mac") | .conclusion')" != failure ] || { echo "::error::the files have not come"; exit 1; }
+            [ "$(gh run view "$GITHUB_RUN_ID" --json jobs --jq '.jobs[] | select(.name == "from-our-computer") | .conclusion')" != failure ] || { echo "::error::the files have not come"; exit 1; }
             sleep 5
           done
       - name: Moving over from the old Post-it program and trial start
@@ -314,8 +347,11 @@ jobs:
   # Everything has passed but the Mac, which may have to wait long for a machine: a release can come out without it, and gets
   # the Mac's files later.
   tested-without-mac:
-    needs: [plan, tests, windows, android, android-trial, from-our-mac]
-    if: ${{ !cancelled() && needs.tests.result == 'success' && needs.windows.result == 'success' && (needs.android-trial.result == 'success' && needs.android.result == 'success' || needs.from-our-mac.result == 'success') }}
+    needs: [plan, tests, windows, windows-trial, android, android-trial, from-our-computer]
+    if: >-
+      ${{ !cancelled() && needs.tests.result == 'success'
+      && (needs.windows.result == 'success' || needs.windows-trial.result == 'success')
+      && (needs.android.result == 'success' && needs.android-trial.result == 'success' || needs.from-our-computer.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -325,8 +361,12 @@ jobs:
 
   # Everything has passed: from now on this content can be released.
   tested:
-    needs: [plan, tests, windows, macos, android, android-trial, from-our-mac, macos-trial]
-    if: ${{ !cancelled() && needs.tests.result == 'success' && needs.windows.result == 'success' && (needs.macos.result == 'success' && needs.android.result == 'success' && needs.android-trial.result == 'success' || needs.macos-trial.result == 'success') }}
+    needs: [plan, tests, windows, windows-trial, macos, macos-trial, android, android-trial, from-our-computer]
+    if: >-
+      ${{ !cancelled() && needs.tests.result == 'success'
+      && (needs.windows.result == 'success' || needs.windows-trial.result == 'success')
+      && (needs.macos.result == 'success' || needs.macos-trial.result == 'success')
+      && (needs.android.result == 'success' && needs.android-trial.result == 'success' || needs.from-our-computer.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

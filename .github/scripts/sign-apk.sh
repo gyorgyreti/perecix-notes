@@ -5,6 +5,7 @@
 set -euo pipefail
 apk=$1 out=$2
 bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+signer=$bt/apksigner; [ -e "$signer" ] || signer=$signer.bat  # on Windows
 work=$(mktemp -d); trap 'rm -f "$work"/ks.jks "$work"/aligned.apk' EXIT
 name=perecix-notes
 if [ -n "${ANDROID_KEYSTORE:-}" ]; then
@@ -17,9 +18,9 @@ else
   keytool -genkeypair -keystore "$work/ks.jks" -storepass "$KS_PASS" -keypass "$KS_PASS" -alias perecix-notes \
     -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Perecix Notes"
 fi
-version=$(jq -r .version app/src-tauri/tauri.conf.json)
+version=$(jq -r .version app/src-tauri/tauri.conf.json | tr -d '\r')
 mkdir -p "$out"
 "$bt/zipalign" -f -p 4 "$apk" "$work/aligned.apk"
-"$bt/apksigner" sign --ks "$work/ks.jks" --ks-pass env:KS_PASS --ks-key-alias perecix-notes --out "$out/$name-$version.apk" "$work/aligned.apk"
-"$bt/apksigner" verify "$out/$name-$version.apk"
+"$signer" sign --ks "$work/ks.jks" --ks-pass env:KS_PASS --ks-key-alias perecix-notes --out "$out/$name-$version.apk" "$work/aligned.apk"
+"$signer" verify "$out/$name-$version.apk"
 ls -la "$out"

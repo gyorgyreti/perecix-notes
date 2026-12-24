@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ET
+from contextlib import closing
 from urllib.parse import parse_qs, urlencode, urlparse
 
 APK, SHOTS, PART = sys.argv[1:4]
@@ -52,7 +53,8 @@ def shot(name):
 def tool(name):
     """A program of the newest Android build tools."""
     folder = os.path.join(os.environ["ANDROID_HOME"], "build-tools")
-    return os.path.join(folder, max(os.listdir(folder), key=lambda v: [int(n) for n in re.findall(r"\d+", v)]), name)
+    path = os.path.join(folder, max(os.listdir(folder), key=lambda v: [int(n) for n in re.findall(r"\d+", v)]), name)
+    return path if os.path.exists(path) else path + ".bat"  # on Windows
 
 
 def reader():
@@ -199,7 +201,7 @@ def sign_in_address():
         if not os.path.exists(f"{d}/History"):
             return None
         try:
-            with sqlite3.connect(f"{d}/History") as db:
+            with closing(sqlite3.connect(f"{d}/History")) as db:  # Windows does not delete an open file
                 rows = db.execute("select url from urls where url like 'https://accounts.google.com/o/oauth2/v2/auth%' order by id desc").fetchall()
         except sqlite3.Error:
             return None
