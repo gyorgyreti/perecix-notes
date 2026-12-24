@@ -289,14 +289,20 @@ jobs:
         with: { name: Perecix-Notes-android-phone, path: "out/*.apk", if-no-files-found: error }
       - run: gh release delete "$DRAFT" --yes
 
+  # It asks for a machine at once, as few Macs are free at a time, and waits on that for the files.
   macos-trial:
-    needs: [plan, from-our-mac]
+    needs: plan
+    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here == 'yes'
     runs-on: macos-15-intel
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
-        with: { name: Perecix-Notes-mac, path: package }
+      - name: Wait for the files
+        run: |
+          until gh run download "$GITHUB_RUN_ID" --name Perecix-Notes-mac --dir package 2> /dev/null; do
+            [ "$(gh run view "$GITHUB_RUN_ID" --json jobs --jq '.jobs[] | select(.name == "from-our-mac") | .conclusion')" != failure ] || { echo "::error::the files have not come"; exit 1; }
+            sleep 5
+          done
       - name: Moving over from the old Post-it program and trial start
         run: |
           hdiutil verify -quiet package/*.dmg
