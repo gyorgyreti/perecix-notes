@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, Monitor, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::screen::{self, area, find, monitor_at, put, rect, zoom};
-use crate::{Rect, Shared, Wish, EDGES, LONG, SHORT};
+use crate::{Rect, Settled, Shared, Wish, EDGES, LONG, SHORT};
 
 pub const TAB: &str = "tab";
 pub const PANEL: &str = "tab-panel";
@@ -106,6 +106,7 @@ struct Tab {
     open: AtomicBool,
     height: Mutex<f64>,
     others: Mutex<Vec<Wish>>,
+    settled: Mutex<Settled>,
 }
 
 fn tab(app: &AppHandle) -> Option<tauri::State<'_, Tab>> {
@@ -158,11 +159,32 @@ pub fn start(app: &AppHandle, dir: PathBuf, name: &'static str, rank: u8, host: 
     make(STRIP, Part::Strip, STRIP_THICK, 100.0)?;
     let shared = Shared::open(dir, name);
     let others = Mutex::new(shared.others());
-    app.manage(Tab { host: Box::new(host), shared, app: name, rank, ui: Mutex::default(), open: AtomicBool::new(false), height: Mutex::new(300.0), others });
+    app.manage(Tab { host: Box::new(host), shared, app: name, rank, ui: Mutex::default(), open: AtomicBool::new(false), height: Mutex::new(300.0), others, settled: Mutex::default() });
     apply(app);
     let a = app.clone();
     std::thread::spawn(move || watch(&a));
     Ok(())
+}
+
+/// The keyboard stays with the program in which the user is typing. (On Windows Tauri would take it away.)
+fn show(w: &WebviewWindow) {
+    #[cfg(windows)]
+    if let Ok(h) = w.hwnd() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_SHOWNOACTIVATE};
+        unsafe { ShowWindow(h.0 as _, SW_SHOWNOACTIVATE) };
+    }
+    #[cfg(not(windows))]
+    let _ = w.show();
+}
+
+fn hide(w: &WebviewWindow) {
+    let _ = w.hide();
+    // Tauri does not know about a window shown by `show`.
+    #[cfg(windows)]
+    if let Ok(h) = w.hwnd() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE};
+        unsafe { ShowWindow(h.0 as _, SW_HIDE) };
+    }
 }
 
 /// Something is asked of the others or told to them through the shared folder.
@@ -183,9 +205,9 @@ pub fn apply(app: &AppHandle) {
         place(&a);
         let Some(w) = a.get_webview_window(TAB) else { return };
         if t.host.spot(&a).visible {
-            let _ = w.show();
+            show(&w);
         } else {
-            let _ = w.hide();
+            hide(&w);
             hide_panel(&a);
         }
     });
@@ -200,8 +222,8 @@ fn place(app: &AppHandle) {
     let spot = t.host.spot(app);
     let Some(m) = find(app, &spot.monitor) else { return };
     let wish = t.wish(&spot, &m);
+    let (wish, r) = t.settled.lock().settle(&wish, &t.others.lock());
     t.shared.publish(spot.visible.then_some(&wish));
-    let r = crate::place(&wish, &t.others.lock());
     put(&w, &r, zoom(&m));
     let _ = app.emit("tab", look(app));
     if t.open.load(Ordering::Relaxed) {
@@ -258,7 +280,7 @@ fn strip(app: &AppHandle, m: &Monitor, &[x, y, w, h]: &[f64; 4], edge: &str) {
     };
     put(&s, &r, zoom(m));
     if !s.is_visible().unwrap_or(false) {
-        let _ = s.show();
+        show(&s);
         // Some systems let clicks through a window only when it is shown.
         let _ = s.set_ignore_cursor_events(true);
         if let Some(t) = app.get_webview_window(TAB) {
@@ -277,7 +299,7 @@ pub fn drag_end(app: &AppHandle) {
         spot
     };
     if let Some(s) = app.get_webview_window(STRIP) {
-        let _ = s.hide();
+        hide(&s);
     }
     let moved = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
     t.host.keep(app, Spot { moved, ..spot });
@@ -318,9 +340,11 @@ fn show_panel(app: &AppHandle, focus: bool) {
     let (Some(t), Some(p)) = (tab(app), app.get_webview_window(PANEL)) else { return };
     t.host.opening(app);
     place_panel(app);
-    let _ = p.show();
     if focus {
+        let _ = p.show();
         let _ = p.set_focus();
+    } else {
+        show(&p);
     }
     t.open.store(true, Ordering::Relaxed);
     t.ui.lock().outside = None;
@@ -330,7 +354,7 @@ fn show_panel(app: &AppHandle, focus: bool) {
 pub fn hide_panel(app: &AppHandle) {
     let (Some(t), Some(p)) = (tab(app), app.get_webview_window(PANEL)) else { return };
     if t.open.swap(false, Ordering::Relaxed) {
-        let _ = p.hide();
+        hide(&p);
         let _ = app.emit("tab-panel", false);
     }
 }

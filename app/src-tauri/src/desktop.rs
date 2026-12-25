@@ -84,6 +84,8 @@ pub fn run() {
             google::spawn(h.clone());
             updater::spawn(h.clone());
             tab::start(&h)?;
+            #[cfg(feature = "drive")]
+            crate::drive::start(&h);
             if !std::env::args().any(|a| a == autostart::ARG) {
                 windows::open_main(&h, "");
             }

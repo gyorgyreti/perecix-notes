@@ -122,6 +122,35 @@ pub fn place(mine: &Wish, others: &[Wish]) -> Rect {
     arrange(&all).into_iter().find(|p| p.0 == mine.app).map_or_else(|| mine.rect(mine.start(), mine.long, mine.short), |p| p.1)
 }
 
+/// Where my tab has settled. If it had to make room it stays there, so that dragging one tab does not move a third; it goes
+/// home when one of the others is gone, or when its own wish changes.
+#[derive(Default)]
+pub struct Settled {
+    home: Option<Wish>,
+    ratio: f64,
+    seen: Vec<String>,
+}
+
+impl Settled {
+    /// Its place, and what the others have to be told.
+    pub fn settle(&mut self, mine: &Wish, others: &[Wish]) -> (Wish, Rect) {
+        let gone = self.seen.iter().any(|s| !others.iter().any(|o| o.app == *s));
+        if gone || self.home.as_ref() != Some(mine) {
+            self.home = Some(mine.clone());
+            self.ratio = mine.ratio;
+        }
+        self.seen = others.iter().map(|o| o.app.clone()).collect();
+        let mut now = Wish { ratio: self.ratio, ..mine.clone() };
+        let r = place(&now, others);
+        let at = if now.vertical() { r.y - now.area[1] } else { r.x - now.area[0] };
+        if at != now.start() {
+            now.ratio = at / now.room().max(1.0);
+            self.ratio = now.ratio;
+        }
+        (now, r)
+    }
+}
+
 /// While my tab is dragged with the pointer at `at`: it jumps to the nearest edge, beside the tabs that are there. `mine`
 /// becomes what it would be when let go; the rectangle is larger than that, so that it is seen under the pointer.
 pub fn drag(mine: &mut Wish, others: &[Wish], at: (f64, f64), scale: f64) -> Rect {
@@ -195,6 +224,30 @@ mod tests {
         assert_eq!(y(place(&safe, std::slice::from_ref(&mine))), 400.0, "the other does not move");
         let r = drag(&mut mine, std::slice::from_ref(&safe), (990.0, 25.0 + 460.0), 1.0);
         assert_eq!((y(r), r.h), (484.0, 102.0), "it grows only where it covers nothing");
+    }
+
+    #[test]
+    fn who_made_room_stays_there_until_somebody_leaves() {
+        let mut home = ["safe", "notes", "capture"].map(|a| wish(a, "right", 0.25, 0));
+        let mut settled = [(); 3].map(|_| Settled::default());
+        let mut told = home.clone();
+        let mut round = |home: &[Wish; 3], told: &mut [Wish; 3], on: &[usize]| {
+            for _ in 0..3 {
+                for &i in on {
+                    let others: Vec<Wish> = on.iter().filter(|&&j| j != i).map(|&j| told[j].clone()).collect();
+                    told[i] = settled[i].settle(&home[i], &others).0;
+                }
+            }
+            [0, 1, 2].map(|i| told[i].start())
+        };
+        assert_eq!(round(&home, &mut told, &[0, 1, 2]), [200.0, 284.0, 116.0]);
+        // The second is dragged far below, then above the third: only that one moves.
+        (home[1].ratio, home[1].moved) = (0.9, 7);
+        assert_eq!(round(&home, &mut told, &[0, 1, 2]), [200.0, 720.0, 116.0]);
+        drag(&mut home[1], &[told[0].clone(), told[2].clone()], (999.0, 25.0 + 150.0), 1.0);
+        home[1].moved = 8;
+        assert_eq!(round(&home, &mut told, &[0, 1, 2]), [200.0, 32.0, 116.0]);
+        assert_eq!(round(&home, &mut told, &[1, 2])[2], 200.0, "Safe is gone: it goes to where it wanted to be");
     }
 
     #[test]

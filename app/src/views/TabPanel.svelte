@@ -7,6 +7,8 @@
   import Logo from '../lib/Logo.svelte';
 
   let card = $state<HTMLElement>();
+  // The system puts the focus on the first button when the panel opens: a frame there would only be in the way.
+  let keys = false;
   const s = $derived(app.info.settings), hidden = $derived(app.info.hidden_all);
 
   const SIGNS: Record<string, string> = { ctrl: '⌃', alt: '⌥', shift: '⇧', cmd: '⌘' };
@@ -23,11 +25,17 @@
   });
 </script>
 
-<svelte:window onkeydown={(e) => e.key === 'Escape' && void api.tabClose()} />
+<svelte:window
+  onkeydown={(e) => {
+    keys = true;
+    if (e.key === 'Escape') void api.tabClose();
+  }}
+  onblur={() => (keys = false)}
+/>
 
 {#snippet shortcut(action: HotkeyAction)}{#if key(action)}<kbd>{key(action)}</kbd>{/if}{/snippet}
 
-<section bind:this={card} aria-label="Perecix Notes">
+<section bind:this={card} onfocusin={(e) => keys || (e.target as HTMLElement).blur()} aria-label="Perecix Notes">
   <header>
     <Logo size={15} />
     <button type="button" class="icon-btn" title={t('openMain')} aria-label={t('openMain')} onclick={() => api.tabDo('open')}><Icon name="edit" /></button>

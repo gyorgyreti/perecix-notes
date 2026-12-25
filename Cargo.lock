@@ -2284,7 +2284,7 @@ dependencies = [
 
 [[package]]
 name = "notes-core"
-version = "1.1.4"
+version = "1.2.0"
 dependencies = [
  "futures",
  "parking_lot",
@@ -2693,9 +2693,10 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "perecix-notes"
-version = "1.1.4"
+version = "1.2.0"
 dependencies = [
  "base64 0.22.1",
+ "block2",
  "core-foundation 0.10.1",
  "gethostname",
  "jni 0.21.1",
@@ -2733,6 +2734,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tauri",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -4076,7 +4078,7 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-notes-mobile"
-version = "1.1.4"
+version = "1.2.0"
 dependencies = [
  "serde_json",
  "tauri",

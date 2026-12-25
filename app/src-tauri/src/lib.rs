@@ -13,6 +13,8 @@ mod autostart;
 mod commands;
 #[cfg(desktop)]
 mod desktop;
+#[cfg(feature = "drive")]
+mod drive;
 #[cfg(desktop)]
 mod hotkeys;
 #[cfg(desktop)]

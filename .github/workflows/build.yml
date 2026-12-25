@@ -96,6 +96,12 @@ jobs:
         run: cd app && npm ci && npm run check && npm run build
       - name: Tests
         run: cargo test --workspace
+      - name: The tab of the real app
+        timeout-minutes: 12
+        shell: bash
+        run: |
+          cargo build -p perecix-notes --features drive,tauri/custom-protocol
+          python app/test/drive.py target/debug/perecix-notes
 
   windows:
     needs: plan

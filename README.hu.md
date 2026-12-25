@@ -6,6 +6,7 @@ Cetlik a képernyődön, minden ablak felett, Windowsra és macOS-re, és ugyana
 Magyarul és angolul.
 
 - `crates/notes-core` – a mag: adatmodell, tárolás, összefésülés, a régi adatok átvétele, elrendezés (Rust, tesztekkel)
+- `crates/perecix-tabs` – a képernyő szélén lévő fül; ugyanez a crate van a Perecix Capture-ben és a Perecix Safe-ben is
 - `app/src-tauri` – az alkalmazás (Tauri 2): cetliablakok, tálcaikon, gyorsbillentyűk, szinkron, frissítés; a telefonos
   rész a `src/mobile` mappában
 - `app/src` – a felület (Svelte + TypeScript): a cetli és a főablak, a telefoné a `phone` mappában
@@ -66,6 +67,10 @@ ugyanazokat a cetliket látja, amíg nem minden gépen állsz át.
 
 ## Használat
 
+**A fül:** a képernyő szélén egy kis fül ül. Ha ráviszed az egeret: új cetli, a cetlik elrejtése vagy megjelenítése, az
+átkattintható mód, és a ceruza, amely a főablakot nyitja meg. Bármelyik képernyő bármelyik szélére húzhatod; a többi
+Perecix app fülét nem takarja el, melléjük áll. Jobb kattintással vagy a tálcaikon menüjéből rejthető el.
+
 **A cetlin**
 
 - Mozgatás: fogd meg bárhol, és húzd. Írás: kattints rá. Kilépés az írásból: Esc vagy kattintás máshova. Minden
@@ -123,6 +128,8 @@ npm install
 npx tauri dev                 # futtatás
 npm run check                 # a felület ellenőrzése
 npm run build && cargo test   # tesztek
+cargo build -p perecix-notes --features drive,tauri/custom-protocol
+python3 app/test/drive.py target/debug/perecix-notes   # a valódi app füle, saját cetlikkel
 npx tauri build               # telepítő
 ```
 
