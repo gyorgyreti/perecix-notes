@@ -27,7 +27,7 @@ pub fn test_folder() -> Option<PathBuf> {
 pub fn run() {
     let mut context = tauri::generate_context!();
     if test_folder().is_some() {
-        context.config_mut().identifier.push_str(".test");
+        context.config_mut().identifier += ".test";
     }
     let builder = tauri::Builder::default();
     #[cfg(not(windows))]
