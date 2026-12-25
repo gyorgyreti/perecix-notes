@@ -33,6 +33,9 @@ pub struct Settings {
     pub hotkey_new: String,
     pub hotkey_toggle: String,
     pub hotkey_clickthrough: String,
+    /// The tab at the edge of the screen.
+    #[cfg(desktop)]
+    pub tab: perecix_tabs::window::Spot,
     /// The Google account whose notes are shown (empty = local notes).
     pub account: String,
     /// The old Post-it program's data has been taken over.
@@ -55,6 +58,8 @@ impl Default for Settings {
             hotkey_new: HOTKEYS[0].1[0].into(),
             hotkey_toggle: HOTKEYS[1].1[0].into(),
             hotkey_clickthrough: HOTKEYS[2].1[0].into(),
+            #[cfg(desktop)]
+            tab: Default::default(),
             account: String::new(),
             legacy_done: false,
             handwriting: true,
@@ -105,6 +110,10 @@ impl Settings {
         pick(&mut self.hotkey_new, &HOTKEYS[0].1);
         pick(&mut self.hotkey_toggle, &HOTKEYS[1].1);
         pick(&mut self.hotkey_clickthrough, &HOTKEYS[2].1);
+        #[cfg(desktop)]
+        {
+            self.tab = self.tab.sanitized();
+        }
         self
     }
 

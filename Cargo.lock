@@ -2703,6 +2703,7 @@ dependencies = [
  "notes-core",
  "objc2",
  "parking_lot",
+ "perecix-tabs",
  "rand 0.8.8",
  "reqwest 0.12.28",
  "serde",
@@ -2722,6 +2723,16 @@ dependencies = [
  "windows-sys 0.59.0",
  "winreg 0.55.0",
  "x11-dl",
+]
+
+[[package]]
+name = "perecix-tabs"
+version = "1.0.0"
+dependencies = [
+ "parking_lot",
+ "serde",
+ "serde_json",
+ "tauri",
 ]
 
 [[package]]

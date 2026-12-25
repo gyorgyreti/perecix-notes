@@ -20,6 +20,8 @@ export interface Note {
 
 export type HotkeyAction = 'new' | 'toggle' | 'clickthrough';
 
+export type Edge = 'left' | 'right' | 'top' | 'bottom';
+
 export interface Settings {
   language: 'system' | 'hu' | 'en';
   theme: 'system' | 'light' | 'dark';
@@ -28,6 +30,8 @@ export interface Settings {
   hotkey_new: string;
   hotkey_toggle: string;
   hotkey_clickthrough: string;
+  /** Only on computers. */
+  tab: { visible: boolean; edge: Edge; monitor: string; ratio: number; moved: number };
   /** Only on phones. */
   handwriting: boolean;
   started: boolean;
@@ -87,6 +91,14 @@ export const api = {
   updatePending: () => invoke<UpdateInfo | null>('update_pending'),
   updateInstall: () => invoke<void>('update_install'),
   quit: () => invoke<void>('quit'),
+  tabLook: () => invoke<{ edge: Edge; dragging: boolean }>('tab_look'),
+  tabDragStart: () => invoke<void>('tab_drag_start'),
+  tabDragEnd: () => invoke<void>('tab_drag_end'),
+  tabToggle: () => invoke<void>('tab_toggle'),
+  tabClose: () => invoke<void>('tab_close'),
+  tabHeight: (h: number) => invoke<void>('tab_height', { h }),
+  /** From the tab: a new note, hiding or showing all, the click-through mode, or the main window. */
+  tabDo: (what: HotkeyAction | 'open' | 'settings') => invoke<void>('tab_do', { what }),
 };
 
 /** What only the phone has: the commands of the Rust side and of the Kotlin plugin. */

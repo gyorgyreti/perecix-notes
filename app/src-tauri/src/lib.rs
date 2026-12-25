@@ -26,6 +26,8 @@ mod platform;
 #[cfg(desktop)]
 mod state;
 #[cfg(desktop)]
+mod tab;
+#[cfg(desktop)]
 mod updater;
 #[cfg(desktop)]
 mod windows;

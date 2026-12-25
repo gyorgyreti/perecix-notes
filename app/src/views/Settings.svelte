@@ -67,6 +67,9 @@
     <label class="line"><span>{t('autostart')}<small>{t('autostartHint')}</small></span>
       <input type="checkbox" checked={autostart} onchange={(e) => { const on = e.currentTarget.checked; run('', async () => { await api.setAutostart(on); autostart = on; }); }} />
     </label>
+    <label class="line"><span>{t('edgeTab')}<small>{t('edgeTabHint')}</small></span>
+      <input type="checkbox" checked={s.tab.visible} onchange={(e) => set({ tab: { ...s.tab, visible: e.currentTarget.checked } })} />
+    </label>
     <label class="line"><span>{t('tooltips')}<small>{t('tooltipsHint')}</small></span>
       <input type="checkbox" checked={s.tooltips} onchange={(e) => set({ tooltips: e.currentTarget.checked })} />
     </label>

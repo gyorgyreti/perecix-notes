@@ -343,6 +343,11 @@ pub fn reset_position(app: &AppHandle, id: &str) {
 
 /// A new note next to the mouse, ready for writing.
 pub fn new_at_cursor(app: &AppHandle) {
+    new_near_cursor(app, 10.0);
+}
+
+/// `edge`: this far at least from the edges of the screen.
+pub fn new_near_cursor(app: &AppHandle, edge: f64) {
     state::set_hidden_all(app, false);
     let st = app.state::<AppState>();
     let screens = st.windows.screens(app);
@@ -350,7 +355,7 @@ pub fn new_at_cursor(app: &AppHandle) {
     if let Some((x, y)) = native::cursor_logical(app, &screens) {
         if let Some(s) = geometry::screen_at(&screens, x, y) {
             let n = Note::default();
-            let (x, y) = geometry::clamp_into(s.logical_work(), x + 16.0, y - n.h as f64 / 3.0, n.w, n.h, 10.0);
+            let (x, y) = geometry::clamp_into(s.logical_work(), x + 16.0, y - n.h as f64 / 3.0, n.w, n.h, edge);
             patch = Patch::position(x, y);
         }
     }

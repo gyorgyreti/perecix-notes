@@ -83,6 +83,13 @@ body {
 body {
   background: var(--bg);
 }
+/* The tab at the edge of the screen and its panel. */
+body[data-view^='tab'] {
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
 
 button,
 input,

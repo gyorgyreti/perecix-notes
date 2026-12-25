@@ -91,6 +91,9 @@ pub fn set_settings(app: AppHandle, patch: Value) -> Result<(), String> {
     if patch.as_object().is_some_and(|o| o.keys().any(|k| k.starts_with("hotkey_"))) {
         hotkeys::register(&app);
     }
+    if patch.get("tab").is_some() || patch.get("language").is_some() {
+        perecix_tabs::window::apply(&app);
+    }
     state::info_changed(&app);
     Ok(())
 }
