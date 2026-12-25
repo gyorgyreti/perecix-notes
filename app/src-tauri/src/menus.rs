@@ -39,6 +39,7 @@ fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .item(&CheckMenuItemBuilder::with_id("clickthrough", with_key("clickthrough", &s.hotkey_clickthrough)).checked(s.clickthrough).build(app)?)
         .item(&arrange.build()?)
         .separator()
+        .item(&CheckMenuItemBuilder::with_id("tab", tr("tab")).checked(s.tab.visible).build(app)?)
         .item(&CheckMenuItemBuilder::with_id("autostart", tr("autostart")).checked(crate::autostart::is_enabled(app)).build(app)?)
         .separator()
         .text("quit", tr("quit"))
@@ -163,6 +164,11 @@ pub fn on_event(app: &AppHandle, event: &str) {
         "clickthrough" => {
             let on = !st.settings.lock().clickthrough;
             state::set_clickthrough(app, on);
+        }
+        "tab" => {
+            let mut spot = st.settings.lock().tab.clone();
+            spot.visible = !spot.visible;
+            crate::tab::set(app, spot);
         }
         "autostart" => {
             let _ = crate::autostart::set(app, !crate::autostart::is_enabled(app));

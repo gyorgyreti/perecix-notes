@@ -6,6 +6,7 @@ Sticky notes that stay on your screen, above every window, for Windows and macOS
 phone. Available in English and Hungarian.
 
 - `crates/notes-core`: the core: data model, storage, merging, taking over the old data, arranging (Rust, with tests)
+- `crates/perecix-tabs`: the tab at the edge of the screen; the same crate is in Perecix Capture and Perecix Safe
 - `app/src-tauri`: the app (Tauri 2): note windows, tray icon, hotkeys, sync, update; the phone's part is in the
   `src/mobile` folder
 - `app/src`: the interface (Svelte + TypeScript): the note and the main window, the phone's in the `phone` folder
@@ -67,6 +68,10 @@ the same notes until you have moved over on every computer.
 
 ## Using it
 
+**The tab:** a small tab sits at the edge of the screen. Mouse over it: a new note, hiding or showing all the notes, the
+click-through mode, and the pencil that opens the main window. Drag it to any edge of any screen; the tabs of the other
+Perecix apps are never covered, it stays beside them. Right-click on it, or the tray icon's menu, hides it.
+
 **On the note**
 
 - Moving: grab it anywhere and drag. Writing: click on it. Leaving the text: Esc or a click elsewhere. Everything is saved
@@ -124,6 +129,8 @@ npm install
 npx tauri dev                 # run
 npm run check                 # check the interface
 npm run build && cargo test   # tests
+cargo build -p perecix-notes --features drive,tauri/custom-protocol
+python3 app/test/drive.py target/debug/perecix-notes   # the tab of the real app, with notes of its own
 npx tauri build               # installer
 ```
 

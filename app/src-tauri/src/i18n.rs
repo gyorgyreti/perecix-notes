@@ -39,6 +39,8 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("straighten", "Kiegyenesítés", "Straighten"),
     ("clickthrough", "Átkattintható mód", "Click-through mode"),
     ("autostart", "Indítás a rendszerrel", "Start with the system"),
+    ("tab", "Fül a képernyő szélén", "Tab at the edge of the screen"),
+    ("tab_name", "Perecix Notes fül", "Perecix Notes tab"),
     ("quit", "Kilépés", "Quit"),
     ("tip_hidden", "a cetlik elrejtve", "notes hidden"),
     ("tip_through", "átkattintható mód", "click-through mode"),
@@ -113,7 +115,7 @@ mod tests {
 
     #[test]
     fn every_used_key_exists() {
-        let sources = [include_str!("desktop.rs"), include_str!("menus.rs"), include_str!("google.rs"), include_str!("commands.rs"), include_str!("updater.rs"), include_str!("windows.rs"), include_str!("mobile/state.rs"), include_str!("mobile/updater.rs")];
+        let sources = [include_str!("desktop.rs"), include_str!("menus.rs"), include_str!("google.rs"), include_str!("commands.rs"), include_str!("updater.rs"), include_str!("windows.rs"), include_str!("tab.rs"), include_str!("mobile/state.rs"), include_str!("mobile/updater.rs")];
         let mut found = 0;
         for src in sources {
             for part in src.split("tr(\"").skip(1) {

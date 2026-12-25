@@ -40,6 +40,9 @@ struct Win {
     hole: bool,
     edit: bool,
     drag: Option<Instant>,
+    /// It should be seen, but was not at the last look.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    missing: bool,
     /// The starting state while resizing or rotating.
     start: Option<Note>,
 }
@@ -183,7 +186,7 @@ fn refresh(app: &AppHandle, id: &str) {
             let geom = Note { text: String::new(), ..note.clone() };
             let mut map = st.windows.map.lock();
             let edit = map.remove(id).is_some_and(|w| w.edit);
-            map.insert(id.into(), Win { geom, ready: false, shown: false, topmost: None, through: false, hole: false, edit, drag: None, start: None });
+            map.insert(id.into(), Win { geom, ready: false, shown: false, topmost: None, through: false, hole: false, edit, drag: None, missing: false, start: None });
             return; // it appears after its interface has loaded (Ready)
         }
     };
@@ -343,6 +346,11 @@ pub fn reset_position(app: &AppHandle, id: &str) {
 
 /// A new note next to the mouse, ready for writing.
 pub fn new_at_cursor(app: &AppHandle) {
+    new_near_cursor(app, 10.0);
+}
+
+/// `edge`: this far at least from the edges of the screen.
+pub fn new_near_cursor(app: &AppHandle, edge: f64) {
     state::set_hidden_all(app, false);
     let st = app.state::<AppState>();
     let screens = st.windows.screens(app);
@@ -350,7 +358,7 @@ pub fn new_at_cursor(app: &AppHandle) {
     if let Some((x, y)) = native::cursor_logical(app, &screens) {
         if let Some(s) = geometry::screen_at(&screens, x, y) {
             let n = Note::default();
-            let (x, y) = geometry::clamp_into(s.logical_work(), x + 16.0, y - n.h as f64 / 3.0, n.w, n.h, 10.0);
+            let (x, y) = geometry::clamp_into(s.logical_work(), x + 16.0, y - n.h as f64 / 3.0, n.w, n.h, edge);
             patch = Patch::position(x, y);
         }
     }
@@ -373,6 +381,36 @@ pub fn new_near(app: &AppHandle, id: &str) {
 
 // --- watchers ---
 
+/// Perecix Capture hides the notes for the moment of a picture. If it was stopped just then, they come back from here.
+#[cfg(windows)]
+fn show_missing(app: &AppHandle) {
+    let mut back = Vec::new();
+    for (id, s) in app.state::<AppState>().windows.map.lock().iter_mut().filter(|(_, s)| s.shown) {
+        let Some(w) = window(app, id) else { continue };
+        let missing = w.is_visible().is_ok_and(|v| !v);
+        if missing && s.missing {
+            back.push(w);
+        }
+        s.missing = missing;
+    }
+    back.iter().for_each(native::show);
+}
+
+/// While Perecix Capture records a video without the notes, they are on the screen, but not in what is recorded of it.
+/// On a Mac it can leave them out by itself.
+#[cfg(windows)]
+fn leave_out_of_video(app: &AppHandle, was: bool) -> bool {
+    let out = perecix_tabs::window::shared(app, |s| s.running("notes-out")).unwrap_or(false);
+    if out || was {
+        for (l, w) in app.webview_windows() {
+            if l.starts_with("note-") || l.starts_with("tab") {
+                let _ = w.set_content_protected(out);
+            }
+        }
+    }
+    out
+}
+
 /// Restores "always on top" if the system or another program has taken it away.
 fn keep_topmost(app: &AppHandle) {
     let want: Vec<_> = app.state::<AppState>().windows.map.lock().iter().filter(|(_, w)| w.shown).filter_map(|(id, w)| Some((id.clone(), w.topmost?))).collect();
@@ -390,6 +428,8 @@ fn keep_topmost(app: &AppHandle) {
 fn watch_mouse(app: &AppHandle) {
     let st = app.state::<AppState>();
     let mut screens_at = Instant::now();
+    #[cfg(windows)]
+    let (mut out, mut out_at) = (false, Instant::now());
     loop {
         std::thread::sleep(Duration::from_millis(30));
         if screens_at.elapsed() > Duration::from_secs(3) {
@@ -399,6 +439,13 @@ fn watch_mouse(app: &AppHandle) {
                 *st.windows.screens.lock() = s;
             }
             keep_topmost(app);
+            #[cfg(windows)]
+            show_missing(app);
+        }
+        #[cfg(windows)]
+        if out_at.elapsed() > Duration::from_millis(400) {
+            out_at = Instant::now();
+            out = leave_out_of_video(app, out);
         }
         if st.windows.map.lock().is_empty() {
             continue;

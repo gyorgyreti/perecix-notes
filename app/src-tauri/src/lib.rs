@@ -13,6 +13,8 @@ mod autostart;
 mod commands;
 #[cfg(desktop)]
 mod desktop;
+#[cfg(feature = "drive")]
+mod drive;
 #[cfg(desktop)]
 mod hotkeys;
 #[cfg(desktop)]
@@ -25,6 +27,8 @@ mod native;
 mod platform;
 #[cfg(desktop)]
 mod state;
+#[cfg(desktop)]
+mod tab;
 #[cfg(desktop)]
 mod updater;
 #[cfg(desktop)]

@@ -9,7 +9,7 @@ use tauri::Manager;
 
 use crate::settings::Settings;
 use crate::state::AppState;
-use crate::{autostart, commands, google, hotkeys, legacy, menus, updater, windows};
+use crate::{autostart, commands, google, hotkeys, legacy, menus, tab, updater, windows};
 
 #[cfg(not(windows))]
 fn autostart_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
@@ -19,7 +19,16 @@ fn autostart_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     b.build()
 }
 
+/// A copy being tried beside the user's own running one: it has its own folder, and keeps to itself.
+pub fn test_folder() -> Option<PathBuf> {
+    std::env::var_os("PERECIX_NOTES_DATA").map(PathBuf::from)
+}
+
 pub fn run() {
+    let mut context = tauri::generate_context!();
+    if test_folder().is_some() {
+        context.config_mut().identifier += ".test";
+    }
     let builder = tauri::Builder::default();
     #[cfg(not(windows))]
     let builder = builder.plugin(autostart_plugin());
@@ -34,12 +43,15 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
-            let data_dir = app.path().data_dir().map(|d| d.join("Perecix Notes")).unwrap_or_else(|_| PathBuf::from("."));
+            let own = test_folder();
+            let data_dir = own.clone().or_else(|| app.path().data_dir().ok().map(|d| d.join("Perecix Notes"))).unwrap_or_else(|| PathBuf::from("."));
             std::fs::create_dir_all(&data_dir)?;
             let settings_path = data_dir.join("settings.json");
             let mut settings = Settings::load(&settings_path);
             let before = settings.clone();
-            legacy::migrate(&h, &data_dir, &mut settings);
+            if own.is_none() {
+                legacy::migrate(&h, &data_dir, &mut settings);
+            }
             if settings != before {
                 settings.save(&settings_path)?;
             }
@@ -71,6 +83,9 @@ pub fn run() {
             st.windows.send(windows::Job::RefreshAll);
             google::spawn(h.clone());
             updater::spawn(h.clone());
+            tab::start(&h)?;
+            #[cfg(feature = "drive")]
+            crate::drive::start(&h);
             if !std::env::args().any(|a| a == autostart::ARG) {
                 windows::open_main(&h, "");
             }
@@ -102,8 +117,15 @@ pub fn run() {
             commands::update_pending,
             commands::update_install,
             commands::quit,
+            tab::tab_look,
+            tab::tab_drag_start,
+            tab::tab_drag_end,
+            tab::tab_toggle,
+            tab::tab_close,
+            tab::tab_height,
+            tab::tab_do,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("Perecix Notes did not start")
         .run(|_app, ev| match ev {
             // Closing the windows does not quit: the app goes on running in the tray.

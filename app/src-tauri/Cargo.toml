@@ -9,6 +9,10 @@ description = "Perecix Notes: sticky notes on your screen, above every window, a
 name = "perecix_notes_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+# Only for tests (app/test/drive.py): the app obeys its standard input.
+drive = ["dep:block2", "perecix-tabs/pointer"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
@@ -28,6 +32,7 @@ parking_lot = "0.12"
 sys-locale = "0.3"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+perecix-tabs = { path = "../../crates/perecix-tabs", features = ["window"] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-global-shortcut = "2"
@@ -50,6 +55,7 @@ windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Securit
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = "0.10"
 objc2 = "0.6"
+block2 = { version = "0.6", optional = true }
 
 # On Linux the app runs only for development.
 [target.'cfg(target_os = "linux")'.dependencies]
