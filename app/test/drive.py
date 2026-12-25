@@ -109,12 +109,25 @@ def main():
             app.until("it is dragged", lambda: app.js("tab", "!!document.querySelector('.drag')"))
             app.ask(pointer=[left + 5, top + tall / 2, True])
             app.until("it is at the left edge", lambda: abs(app.where()[0] - left) < 2 and app.visible("tab-strip"))
-            # Over the other tab, a little below its middle: it stays below it.
+            other = [left + wide - w, y, w, h]
+            # A real hand: many small steps down past the other tab, and a fast one back. The tab is always at the pointer.
+            def follow(py, slack=3):
+                app.ask(pointer=[left + wide - 3, py, True])
+                app.until(f"the tab is at the pointer ({py:.0f})", lambda: abs(app.where()[1] + app.where()[3] / 2 - py) < slack)
+                r, o = app.where(), other
+                assert not (r[0] < o[0] + o[2] - 2 and o[0] + 2 < r[0] + r[2] and r[1] < o[1] + o[3] - 2 and o[1] + 2 < r[1] + r[3]), (r, o)
+            begin_y, end_y = other[1] - h, other[1] + 2 * h
+            for i in range(61):
+                follow(begin_y + (end_y - begin_y) * i / 60)
+            for py in (begin_y, end_y, top + tall * .8, begin_y):
+                follow(py)
+            check("dragged past the other tab it goes with the pointer, in small steps and fast ones too")
+            # Let go over the other tab, a little below its middle: it stays below it.
             app.ask(pointer=[left + wide - 5, y + h * .7, True])
-            app.until("it is under the other one", lambda: abs(app.where()[0] + app.where()[2] - left - wide) < 2 and abs(app.where()[1] - y - h) < 2)
+            app.until("it is on the inner side of the other", lambda: abs(app.where()[0] + app.where()[2] - left - wide + w) < 2)
             app.ask(pointer=[left + wide - 5, y + h * .7, False])
             app.until("it is let go", lambda: not app.visible("tab-strip") and abs(app.where()[2] - w) < 2)
-            assert abs(app.where()[1] - y - h) < 2, (app.where(), y, h)
+            app.until("it is under the other one", lambda: abs(app.where()[1] - y - h) < 2)
             check("dragged onto the other tab, it sticks beside it")
 
             x, y, w, h = app.where()

@@ -1,6 +1,6 @@
 <script lang="ts">
   // The tab at the edge of the screen, the same as in the other Perecix apps, with this app's sign on it.
-  // The app follows the dragging: the tab always jumps to where it would stay when let go.
+  // The app follows the dragging: the tab goes along the nearest edge with the pointer.
   import { Menu } from '@tauri-apps/api/menu';
   import { onMount } from 'svelte';
   import { api, on } from '../lib/api';
