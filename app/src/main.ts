@@ -1,11 +1,11 @@
 import { mount } from 'svelte';
-import './lib/base.css';
+import 'perecix-common/base.css';
+import TabStrip from 'perecix-common/TabStrip.svelte';
 import { startInfo } from './lib/info.svelte';
 import Main from './views/Main.svelte';
 import Note from './views/Note.svelte';
 import Tab from './views/Tab.svelte';
 import TabPanel from './views/TabPanel.svelte';
-import TabStrip from './views/TabStrip.svelte';
 
 const [view, ...rest] = location.hash.replace(/^#/, '').split('/');
 const target = document.getElementById('app')!;

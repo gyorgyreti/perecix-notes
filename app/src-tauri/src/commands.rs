@@ -1,12 +1,14 @@
 //! The commands the interface can call.
 
 use notes_core::{Note, Patch};
+use perecix_desktop::{autostart, updater};
 use serde_json::Value;
 use tauri::{AppHandle, Manager, State};
 
+use crate::desktop::NAME;
 use crate::state::{self, AppState, Info};
 use crate::windows::{self, Job};
-use crate::{google, hotkeys, menus, updater};
+use crate::{google, hotkeys, menus};
 
 type S<'a> = State<'a, AppState>;
 
@@ -100,12 +102,12 @@ pub fn set_settings(app: AppHandle, patch: Value) -> Result<(), String> {
 
 #[tauri::command]
 pub fn get_autostart(app: AppHandle) -> bool {
-    crate::autostart::is_enabled(&app)
+    autostart::is_enabled(&app, NAME)
 }
 
 #[tauri::command(async)]
 pub fn set_autostart(app: AppHandle, on: bool) -> Result<(), String> {
-    let r = crate::autostart::set(&app, on);
+    let r = autostart::set(&app, NAME, on);
     state::info_changed(&app);
     r.map_err(|_| app.state::<AppState>().tr("e_autostart"))
 }
@@ -132,9 +134,18 @@ pub fn sync_now(st: S) {
     st.sync.local_changed();
 }
 
+fn update_text(app: &AppHandle, e: updater::Error) -> String {
+    let st = app.state::<AppState>();
+    match e {
+        updater::Error::Check => st.tr("e_update_check"),
+        updater::Error::Nothing => st.tr("e_update_none"),
+        updater::Error::Install(why) => format!("{} ({why})", st.tr("e_update_install")),
+    }
+}
+
 #[tauri::command]
 pub async fn update_check(app: AppHandle) -> Result<Option<updater::UpdateInfo>, String> {
-    updater::check(&app).await
+    updater::check(&app).await.map_err(|e| update_text(&app, e))
 }
 
 #[tauri::command]
@@ -144,7 +155,7 @@ pub fn update_pending(app: AppHandle) -> Option<updater::UpdateInfo> {
 
 #[tauri::command]
 pub async fn update_install(app: AppHandle) -> Result<(), String> {
-    updater::install(app).await
+    updater::install(app.clone()).await.map_err(|e| update_text(&app, e))
 }
 
 #[tauri::command]

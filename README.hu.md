@@ -6,11 +6,12 @@ Cetlik a képernyődön, minden ablak felett, Windowsra és macOS-re, és ugyana
 Magyarul és angolul.
 
 - `crates/notes-core` – a mag: adatmodell, tárolás, összefésülés, a régi adatok átvétele, elrendezés (Rust, tesztekkel)
-- `crates/perecix-tabs` – a képernyő szélén lévő fül; ugyanez a crate van a Perecix Capture-ben és a Perecix Safe-ben is
 - `app/src-tauri` – az alkalmazás (Tauri 2): cetliablakok, tálcaikon, gyorsbillentyűk, szinkron, frissítés; a telefonos
   rész a `src/mobile` mappában
 - `app/src` – a felület (Svelte + TypeScript): a cetli és a főablak, a telefoné a `phone` mappában
 - `crates/tauri-plugin-notes-mobile` – az androidos widgetek, értesítések és a háttérszinkron (Kotlin)
+- [perecix-common](https://github.com/gyorgyreti/perecix-common) – ami a Perecix appokban közös (a fül a képernyő szélén, a logó, a
+  színek, a frissítés, az indítás a rendszerrel), az külön tárhelyen van
 - `.github/workflows` – a GitHub ezekkel építi és adja ki a telepítőket
 
 ## Telepítés

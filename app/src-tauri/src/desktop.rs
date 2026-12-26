@@ -5,19 +5,15 @@ use std::sync::atomic::AtomicBool;
 
 use notes_core::{Patch, Store};
 use parking_lot::Mutex;
+use perecix_desktop::{autostart, updater};
 use tauri::Manager;
 
 use crate::settings::Settings;
 use crate::state::AppState;
-use crate::{autostart, commands, google, hotkeys, legacy, menus, tab, updater, windows};
+use crate::{commands, google, hotkeys, legacy, menus, tab, windows};
 
-#[cfg(not(windows))]
-fn autostart_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
-    let b = tauri_plugin_autostart::Builder::new().app_name("Perecix Notes").arg(autostart::ARG);
-    #[cfg(target_os = "macos")]
-    let b = b.macos_launcher(tauri_plugin_autostart::MacosLauncher::LaunchAgent);
-    b.build()
-}
+/// The app's name among the programs that start with the system: the one the uninstaller deletes (productName).
+pub const NAME: &str = "Perecix Notes";
 
 /// A copy being tried beside the user's own running one: it has its own folder, and keeps to itself.
 pub fn test_folder() -> Option<PathBuf> {
@@ -31,7 +27,7 @@ pub fn run() {
     }
     let builder = tauri::Builder::default();
     #[cfg(not(windows))]
-    let builder = builder.plugin(autostart_plugin());
+    let builder = builder.plugin(autostart::plugin(NAME));
     builder
         .plugin(tauri_plugin_single_instance::init(|app, _, _| windows::open_main(app, "")))
         .plugin(tauri_plugin_updater::Builder::new().build())

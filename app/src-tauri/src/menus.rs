@@ -4,12 +4,14 @@ use std::sync::atomic::Ordering;
 
 use notes_core::model::PALETTE;
 use notes_core::{Note, Patch};
+use perecix_desktop::autostart;
 use serde_json::json;
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItemBuilder, Menu, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, Wry};
 
+use crate::desktop::NAME;
 use crate::state::{self, AppState};
 use crate::windows;
 
@@ -40,7 +42,7 @@ fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .item(&arrange.build()?)
         .separator()
         .item(&CheckMenuItemBuilder::with_id("tab", tr("tab")).checked(s.tab.visible).build(app)?)
-        .item(&CheckMenuItemBuilder::with_id("autostart", tr("autostart")).checked(crate::autostart::is_enabled(app)).build(app)?)
+        .item(&CheckMenuItemBuilder::with_id("autostart", tr("autostart")).checked(autostart::is_enabled(app, NAME)).build(app)?)
         .separator()
         .text("quit", tr("quit"))
         .build()
@@ -171,7 +173,7 @@ pub fn on_event(app: &AppHandle, event: &str) {
             crate::tab::set(app, spot);
         }
         "autostart" => {
-            let _ = crate::autostart::set(app, !crate::autostart::is_enabled(app));
+            let _ = autostart::set(app, NAME, !autostart::is_enabled(app, NAME));
             state::info_changed(app);
         }
         "quit" => app.exit(0),
