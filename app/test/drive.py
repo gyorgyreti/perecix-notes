@@ -42,9 +42,18 @@ class App:
         return [v["visible"] for k, v in self.ask(windows=True).items() if k.startswith("note-")]
 
     def where(self, name="tab"):
-        """In the app's own units: points on a Mac, pixels on Windows."""
-        k = self.js("tab", "devicePixelRatio") if MAC else 1
-        return [n / k for n in self.ask(windows=True)[name]["at"]]
+        """In the app's own units: points on a Mac, pixels on Windows. The tab itself: its window is larger."""
+        k = self.js("tab", "devicePixelRatio")
+        x, y, w, h = [n / (k if MAC else 1) for n in self.ask(windows=True)[name]["at"]]
+        if name != "tab":
+            return [x, y, w, h]
+        r = self.js("tab", "(r => [r.x, r.y, r.width, r.height])(document.querySelector('.tab').getBoundingClientRect())")
+        r = [n * (1 if MAC else k) for n in r]
+        return [x + r[0], y + r[1], r[2], r[3]]
+
+    def size(self):
+        """Of the tab's window. It is always the same: a window that gets another size is not seen for a moment."""
+        return sorted(self.ask(windows=True)["tab"]["at"][2:])
 
     def until(self, what, f, seconds=15):
         end = time.time() + seconds
@@ -93,7 +102,10 @@ def main():
             app.ask(pointer=[0, 0, False])
             app.until("the tab and the first note", lambda: app.visible("tab") and app.notes() == [True])
             wish = json.loads((tabs / "notes.json").read_text())
+            # It slides in.
+            app.until("it is all there", lambda: abs(app.where()[0] + app.where()[2] - wish["area"][0] - wish["area"][2]) < 0.1)
             x, y, w, h = app.where()
+            size = app.size()
             assert abs(w - wish["short"]) < 2 and abs(h - wish["long"]) < 2 and abs(x + w - wish["area"][0] - wish["area"][2]) < 2, (app.where(), wish)
             check("the tab is at the edge of the screen")
 
@@ -106,9 +118,10 @@ def main():
             touch = lambda kind, x: f"(() => {{ const t = document.querySelector('.tab'); t.setPointerCapture = () => {{}}; t.dispatchEvent(new PointerEvent('{kind}', {{ screenX: {x}, screenY: 0, button: 0, pointerId: 1, bubbles: true }})); return 1; }})()"
             app.ask(pointer=[x + w / 2, app.where()[1] + h / 2, True])
             app.js("tab", touch("pointerdown", 0)), app.js("tab", touch("pointermove", 20))
-            app.until("it is dragged", lambda: app.js("tab", "!!document.querySelector('.drag')"))
+            app.until("it is dragged", lambda: app.js("tab", "!!document.querySelector('.drag')") and (tabs / "now.moving").exists())
             app.ask(pointer=[left + 5, top + tall / 2, True])
-            app.until("it is at the left edge, its window is larger", lambda: abs(app.where()[0] - left) < 2 and app.where()[2] > w * 2)
+            app.until("it is at the left edge, and thicker", lambda: abs(app.where()[0] - left) < 2 and app.where()[2] > w * 1.3)
+            assert app.size() == size, (app.size(), size)
             # A real hand: many small steps down past the other tab, and fast ones. The tab is always at the pointer, and tells
             # the other one where to go to make room.
             other = json.loads((tabs / "capture.json").read_text())
@@ -139,6 +152,7 @@ def main():
                 app.until("it is let go", lambda: abs(app.where()[2] - w) < 2 and not (tabs / "now.moving").exists())
                 mine, its = room * moving["wish"]["ratio"], room * dict(moving["places"]).get("capture", other["ratio"])
                 assert abs(app.where()[1] - top - mine) < 2, (app.where(), top + mine)
+                assert app.size() == size, (app.size(), size)
                 return mine, its
             seen = follow(at + h * .7)
             mine, its = let_go(at + h * .7)
@@ -152,7 +166,7 @@ def main():
             x, y, grab = left + wide - 3, app.where()[1] + h / 2, 0
             app.ask(pointer=[x, y, True])
             app.js("tab", touch("pointerdown", 0)), app.js("tab", touch("pointermove", 20))
-            app.until("it is dragged", lambda: app.js("tab", "!!document.querySelector('.drag')"))
+            app.until("it is dragged", lambda: app.js("tab", "!!document.querySelector('.drag')") and (tabs / "now.moving").exists())
             way = 1 if its > mine else -1
             goal = top + its + h / 2 - way * h * .7
             for i in range(1, 31):
