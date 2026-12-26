@@ -130,15 +130,37 @@ def main():
             for py in (begin_y, end_y, top + tall * .8, begin_y):
                 follow(py)
             check("dragged past the other tab it goes with the pointer, and the other one is told to make room")
-            # Let go over the other tab: it is there where it was seen.
-            mine, its = follow(at + h * .7)
-            app.ask(pointer=[left + wide - 3, at + h * .7, False])
-            app.until("it is let go", lambda: abs(app.where()[2] - w) < 2 and not (tabs / "now.moving").exists())
-            assert abs(app.where()[1] - top - mine) < 2, (app.where(), top + mine)
-            (tabs / "capture.json").write_text(json.dumps({**other, "ratio": its / room}))
+            # Let go past the middle of the other tab: it has taken the place of that, and is there where it was seen.
+            def let_go(py):
+                """Returns where it and the other one settle."""
+                app.ask(pointer=[left + wide - 3, py, False])
+                time.sleep(.1)
+                moving = json.loads((tabs / "now.moving").read_text())
+                app.until("it is let go", lambda: abs(app.where()[2] - w) < 2 and not (tabs / "now.moving").exists())
+                mine, its = room * moving["wish"]["ratio"], room * dict(moving["places"]).get("capture", other["ratio"])
+                assert abs(app.where()[1] - top - mine) < 2, (app.where(), top + mine)
+                return mine, its
+            seen = follow(at + h * .7)
+            mine, its = let_go(at + h * .7)
+            assert abs(mine - seen[0]) < 2 and abs(its - seen[1]) < 2, (seen, mine, its)
+            other["ratio"] = its / room
+            (tabs / "capture.json").write_text(json.dumps(other))
             time.sleep(1)
             assert abs(app.where()[1] - top - mine) < 2, (app.where(), top + mine)
-            check("it lands where it was seen while it was dragged")
+            check("it takes the place of the one it has passed, where it was seen while it was dragged")
+            # Only a little over the other one: that springs back, and it settles right beside it.
+            x, y, grab = left + wide - 3, app.where()[1] + h / 2, 0
+            app.ask(pointer=[x, y, True])
+            app.js("tab", touch("pointerdown", 0)), app.js("tab", touch("pointermove", 20))
+            app.until("it is dragged", lambda: app.js("tab", "!!document.querySelector('.drag')"))
+            way = 1 if its > mine else -1
+            goal = top + its + h / 2 - way * h * .7
+            for i in range(1, 31):
+                pushed = follow(y + (goal - y) * i / 30)
+            assert abs(pushed[1] - its) > h * .2, (pushed, its)
+            mine, now = let_go(goal)
+            assert abs(now - its) < 1 and abs(mine - its + way * h) < 2, (mine, now, its)
+            check("the one it has only pushed aside springs back, and it settles beside that")
             # Another one is dragged over it: it makes room at once, and stays there when that is let go.
             y = app.where()[1]
             aside = (mine - h if mine > room / 2 else mine + h) / room
