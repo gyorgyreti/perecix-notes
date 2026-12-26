@@ -82,12 +82,17 @@
       field(to)?.focus();
     }
   }
-  function typed(e: Event, i: number) {
-    // Several lines pasted: each of them is an item.
+  async function typed(e: Event, i: number) {
+    // Several lines pasted: each of them is an item. Some phone keyboards write the Enter too instead of pressing it.
     const [first, ...more] = (e.currentTarget as HTMLTextAreaElement).value.split('\n');
+    const enter = more.length === 1 && !more[0].trim();
     rows[i].text = first;
     rows.splice(i + 1, 0, ...more.filter((s) => s.trim()).map((s) => ({ text: s.trim(), done: false, key: keys++ })));
+    if (enter) rows.splice(i + 1, 0, { text: '', done: false, key: keys++ });
     changed();
+    if (!enter) return;
+    await tick();
+    field(i + 1)?.focus();
   }
   function left(i: number) {
     if (rows[i] && !rows[i].text.trim()) remove(i);

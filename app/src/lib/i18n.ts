@@ -187,6 +187,7 @@ const hu = {
   yesterday: 'tegnap',
   fold: 'Összecsukás egy sorba',
   unfold: 'Kinyitás',
+  foldHint: 'A cetlin csak az első sor látszik',
 };
 
 const en: Record<keyof typeof hu, string> = {
@@ -375,6 +376,7 @@ const en: Record<keyof typeof hu, string> = {
   yesterday: 'yesterday',
   fold: 'Fold to one line',
   unfold: 'Unfold',
+  foldHint: 'Only the first line of the note is shown',
 };
 
 export type Key = keyof typeof hu;

@@ -75,6 +75,8 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Hi! I’m a note.\n\nTap me and write.\nPress and hold to change my colour.",
     ),
     ("phone_done", "Kész", "Done"),
+    ("phone_later", "Később", "Later"),
+    ("phone_reminders", "Emlékeztetők", "Reminders"),
     ("phone_take_down", "Leveszem", "Take down"),
     ("phone_kept", "Elöl tartva", "Kept in front"),
     ("phone_empty", "Nincs cetlid. A + gombbal írhatsz egyet.", "No notes yet. Tap + to write one."),

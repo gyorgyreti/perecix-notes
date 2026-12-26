@@ -5,7 +5,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -15,7 +14,7 @@ import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 
-/** Every place outside the app where a note is shown: the widgets and the "Keep in front" notifications. */
+/** Every place outside the app where a note is shown: the widgets, the "Keep in front" notifications and the reminders. */
 internal object Surfaces {
     private const val CHANNEL = "front"
     private const val TAG = "note"
@@ -26,15 +25,12 @@ internal object Surfaces {
         NoteWidget.update(ctx, state)
         ListWidget.update(ctx, state)
         notifications(ctx, state)
-        SyncWorker.schedule(ctx, state.signedIn && (hasWidgets(ctx) || state.notes.any { it.pinned }))
+        Reminders.update(ctx, state)
+        // Without widgets too: a reminder set on the computer has to get here in time.
+        SyncWorker.schedule(ctx, state.signedIn)
     }
 
-    private fun hasWidgets(ctx: Context): Boolean {
-        val m = AppWidgetManager.getInstance(ctx)
-        return listOf(NoteWidget::class.java, ListWidget::class.java).any { m.getAppWidgetIds(ComponentName(ctx, it)).isNotEmpty() }
-    }
-
-    /** Opens the app on a screen: `note/<identifier>`, `new` or empty (board). */
+    /** Opens the app on a screen: `note/<identifier>`, `note/<identifier>/later` (when should it speak again), `new` or empty (board). */
     fun openIntent(ctx: Context, route: String): Intent =
         (ctx.packageManager.getLaunchIntentForPackage(ctx.packageName) ?: Intent())
             .setData(Uri.parse("perecix-notes:$route")) // without this, starting different notes would be the same
@@ -144,9 +140,16 @@ class ActionReceiver : BroadcastReceiver() {
     }
 }
 
-/** After a restart and an update the notifications of the notes kept in front have to be shown again. */
+/** After a restart and an update the notifications have to be shown again, and Android has forgotten the alarm too. If the
+ * clock or the time zone changes, the alarm moves with it. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) offMain { Surfaces.refresh(ctx) }
+        when (intent.action) {
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> offMain {
+                Reminders.forget(ctx)
+                Surfaces.refresh(ctx)
+            }
+            Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> offMain { Surfaces.refresh(ctx) }
+        }
     }
 }

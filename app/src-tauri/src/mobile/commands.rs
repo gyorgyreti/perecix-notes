@@ -1,5 +1,6 @@
 //! The commands the phone interface can call.
 
+use notes_core::store::Trashed;
 use notes_core::{Note, Patch};
 use serde_json::Value;
 use tauri::AppHandle;
@@ -31,6 +32,27 @@ pub fn update_note(id: String, patch: Value) {
 #[tauri::command(async)]
 pub fn delete_note(id: String) {
     state::delete_note(&id);
+}
+
+#[tauri::command(async)]
+pub fn finish_note(id: String) {
+    state::finish_note(&id);
+}
+
+#[tauri::command]
+pub fn list_trash() -> Vec<Trashed> {
+    state::get().store.lock().trash()
+}
+
+#[tauri::command(async)]
+pub fn restore_note(id: String) {
+    state::restore_note(&id);
+}
+
+/// Deletes notes of the trash for good.
+#[tauri::command(async)]
+pub fn purge_notes(ids: Vec<String>) {
+    state::purge_notes(&ids);
 }
 
 /// "Keep in front": the interface has already asked for the permission.

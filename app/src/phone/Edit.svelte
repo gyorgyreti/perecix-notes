@@ -1,13 +1,23 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, phone, PALETTE, type Note } from '../lib/api';
+  import { api, KINDS, phone, PALETTE, type Kind, type Note, type Remind } from '../lib/api';
+  import Chooser from '../lib/Chooser.svelte';
   import { app, t } from '../lib/info.svelte';
   import Icon from '../lib/Icon.svelte';
+  import List from '../lib/List.svelte';
+  import Reminder from '../lib/Reminder.svelte';
+  import When from '../lib/When.svelte';
   import Paper from './Paper.svelte';
   import { INK, paperColor, textSize } from './paper';
 
-  // Without `note` it is a new note: it is created when the first letter goes into it.
-  let { note, onBack, onMore }: { note: Note | null; onBack: () => void; onMore: (id: string) => void } = $props();
+  // Without `note` it is a new note: it is created when the first letter goes into it. `asked`: it opens at its reminder.
+  let {
+    note,
+    asked = '',
+    onMade,
+    onBack,
+    onMore,
+  }: { note: Note | null; asked?: string; onMade: (id: string) => void; onBack: () => void; onMore: (id: string) => void } = $props();
 
   const COLORS = ['yellow', 'pink', 'green', 'blue', 'orange', 'purple'] as const;
   const SIZES = [10, 12, 15, 19, 24];
@@ -18,7 +28,22 @@
   // svelte-ignore state_referenced_locally
   let look = $state({ color: note?.color ?? PALETTE[0], font_size: note?.font_size ?? 12 });
   let saved = $state(false);
-  let area: HTMLTextAreaElement;
+  let area = $state<HTMLTextAreaElement>();
+  let list = $state<List>();
+  // What a note not created yet is going to be.
+  let first = $state<{ kind: Kind; remind: Remind | null }>({ kind: '', remind: null });
+  const kind = $derived(note ? ((KINDS as readonly string[]).includes(note.kind ?? '') ? ((note.kind ?? '') as Kind) : '') : first.kind);
+  const time = $derived({ remind: note ? note.remind : first.remind, due: !!note?.due });
+  let standard = $state(false);
+  // svelte-ignore state_referenced_locally
+  let setting = $state(!!asked);
+  let refused = $state(false);
+  const choosing = $derived(!note?.done && !kind && !time.remind && !setting && !standard && !text.trim());
+  const reminding = $derived(!note?.done && (time.due || setting || (kind === 'time' && !time.remind)));
+  // With the keyboard open there is no room for the form under the text.
+  let height = $state(1000);
+  let writing = $state(false);
+  const tight = $derived(writing && height < 480);
 
   let unsaved = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -34,11 +59,16 @@
     clearTimeout(timer);
     running = running.then(async () => {
       if (!unsaved) return;
-      const patch = { text, ...$state.snapshot(look) };
-      if (!id && !text.trim()) return;
+      const patch: Partial<Note> = { text, ...$state.snapshot(look) };
+      if (!id && !text.trim() && !first.remind) return;
       unsaved = false;
       if (id) await api.update(id, patch);
-      else id = (await phone.create(patch)).id;
+      else {
+        if (first.kind) patch.kind = first.kind;
+        if (first.remind) patch.remind = $state.snapshot(first.remind);
+        id = (await phone.create(patch)).id;
+        onMade(id);
+      }
       saved = !unsaved;
     });
     return running;
@@ -62,10 +92,42 @@
   }
   const bigger = () => setLook({ font_size: SIZES.find((s) => s > look.font_size) ?? SIZES[0] });
 
+  async function pick(k: Kind) {
+    if (note) await api.update(note.id, { kind: k });
+    else first.kind = k;
+    standard = !k;
+    // The time comes first, so the keyboard is not in the way.
+    if (k === 'time') (document.activeElement as HTMLElement | null)?.blur();
+    else if (k === 'list') setTimeout(() => list?.focus());
+  }
+  async function remind(r: Remind | null) {
+    setting = false;
+    if (id) await api.update(id, { remind: r });
+    else {
+      first.remind = r;
+      unsaved = true;
+      await save();
+    }
+    refused = !!r && !(await phone.notifications());
+  }
+  function ask() {
+    (document.activeElement as HTMLElement | null)?.blur();
+    setting = !setting;
+  }
+  async function finish() {
+    await save();
+    await api.finish(id);
+    onBack();
+  }
+
   onMount(() => {
-    area.focus();
-    area.setSelectionRange(text.length, text.length);
-    phone.keyboard().catch(() => {});
+    // One that is there to be read or answered does not open the keyboard.
+    if (!reminding && (kind !== 'list' || !text)) {
+      if (kind === 'list') list?.focus();
+      area?.focus();
+      area?.setSelectionRange(text.length, text.length);
+      phone.keyboard().catch(() => {});
+    }
     const hide = () => document.hidden && save();
     document.addEventListener('visibilitychange', hide);
     return () => {
@@ -75,25 +137,44 @@
   });
 </script>
 
+<svelte:window bind:innerHeight={height} />
+
 <div class="edit">
   <header>
     <button class="back" onclick={onBack}><Icon name="back" size={22} />{t('notes')}</button>
     <span class="state" role="status">{app.info.save_error ? '' : saved ? t('saved') : ''}</span>
+    {#if !note?.done && !time.due}<button class="round" aria-label={t('addRemind')} aria-expanded={reminding} onclick={ask}><Icon name="bell" size={22} /></button>{/if}
     <button class="round" aria-label={t('more')} disabled={!id} onclick={async () => { await save(); onMore(id); }}><Icon name="sliders" size={22} /></button>
   </header>
   {#if app.info.save_error}<p class="error" role="alert">{t('saveError')} {app.info.save_error}</p>{/if}
+  {#if refused}<p class="error" role="alert">{t('notifyOff')}</p>{/if}
   <div class="sheet" style="color:{INK}">
     <Paper color={look.color} strip={34}>
+      {#if time.remind}<div class="when"><When note={time} onClick={time.due || note?.done ? undefined : ask} /></div>{/if}
+      {#if kind === 'list'}
+        <div class="items" class:hand={app.info.settings.handwriting} inert={note?.done} onfocusin={() => (writing = true)} onfocusout={() => (writing = false)}>
+          <List bind:this={list} {text} size={textSize(look.font_size, 25)} onChange={(s) => ((text = s), changed())} onBlur={save} />
+        </div>
+      {:else}
       <textarea
         bind:this={area}
         bind:value={text}
         class:hand={app.info.settings.handwriting}
         style="font-size:{textSize(look.font_size, 30)}px"
-        placeholder={t('phonePlaceholder')}
+        placeholder={t(kind === 'time' ? 'timePlaceholder' : 'phonePlaceholder')}
         aria-label={t('newNote')}
         autocapitalize="sentences"
         oninput={changed}
-        onblur={save}></textarea>
+        onfocus={() => (writing = true)}
+        onblur={() => ((writing = false), save())}></textarea>
+      {/if}
+      {#if choosing}
+        <Chooser onPick={pick} />
+      {:else if reminding && tight}
+        <div class="form"><button onclick={() => (document.activeElement as HTMLElement | null)?.blur()}>{t(time.due ? 'reminder' : 'addRemind')}</button></div>
+      {:else if reminding}
+        {#key time.due}<Reminder note={time} later={asked === 'later' && time.due} onSet={remind} onDone={finish} onClose={setting ? () => ((setting = false), asked === 'later' && onBack()) : undefined} />{/key}
+      {/if}
     </Paper>
   </div>
   <div class="tools">
@@ -142,6 +223,56 @@
     flex: 1;
     min-height: 90px;
     padding: 4px 20px 8px;
+  }
+  .sheet {
+    --kind-h: 72px;
+    --form-h: 48px;
+    --form-font: 16px;
+    --row-h: 48px;
+  }
+  .sheet :global(.kinds button) {
+    font-size: 13px;
+  }
+  .when {
+    position: absolute;
+    left: 8px;
+    top: 3px;
+    max-width: calc(100% - 16px);
+    display: flex;
+  }
+  .when :global(button) {
+    height: 28px;
+    font-size: 14px;
+  }
+  .items {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  /* The list's small parts in a size for fingers. */
+  .items :global(li),
+  .items :global(.fresh) {
+    align-items: center;
+  }
+  .items :global(.handle),
+  .items :global(.x) {
+    width: 36px;
+    height: 48px;
+    margin: -4px 0;
+  }
+  .items :global(.handle) {
+    margin-left: -8px;
+  }
+  .items :global(li input) {
+    width: 24px;
+    height: 24px;
+    margin: 0 4px 0 -4px;
+  }
+  .items :global(.yes),
+  .items :global(.no) {
+    height: 42px;
+    font-size: 15px;
   }
   textarea {
     position: relative;

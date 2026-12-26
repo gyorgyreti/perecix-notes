@@ -24,6 +24,9 @@ export function parseList(text: string): List {
   };
 }
 
+/** How many are ticked, such as "1/4", or nothing for an empty list. */
+export const listCount = ({ items }: List) => (items.length ? { n: items.filter((i) => i.done).length, all: items.length } : null);
+
 export function listText({ title, items }: List): string {
   const lines = items.map((i) => `${i.done ? '☑' : '☐'} ${i.text}`);
   return (title.trim() ? [title, ...lines] : lines).join('\n');
