@@ -2692,6 +2692,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
+name = "perecix-desktop"
+version = "1.0.0"
+source = "git+https://github.com/gyorgyreti/perecix-common?tag=v1.0.0#00c5d4ad766420c13ded7fd83389fffa1fda4f63"
+dependencies = [
+ "parking_lot",
+ "serde",
+ "tauri",
+ "tauri-plugin-autostart",
+ "tauri-plugin-updater",
+ "tokio",
+ "winreg 0.55.0",
+]
+
+[[package]]
 name = "perecix-notes"
 version = "1.2.1"
 dependencies = [
@@ -2704,6 +2718,7 @@ dependencies = [
  "notes-core",
  "objc2",
  "parking_lot",
+ "perecix-desktop",
  "perecix-tabs",
  "rand 0.8.8",
  "reqwest 0.12.28",
@@ -2713,7 +2728,6 @@ dependencies = [
  "sys-locale",
  "tauri",
  "tauri-build",
- "tauri-plugin-autostart",
  "tauri-plugin-global-shortcut",
  "tauri-plugin-notes-mobile",
  "tauri-plugin-opener",
@@ -2729,6 +2743,7 @@ dependencies = [
 [[package]]
 name = "perecix-tabs"
 version = "1.0.0"
+source = "git+https://github.com/gyorgyreti/perecix-common?tag=v1.0.0#00c5d4ad766420c13ded7fd83389fffa1fda4f63"
 dependencies = [
  "parking_lot",
  "serde",

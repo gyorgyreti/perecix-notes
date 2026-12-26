@@ -204,7 +204,7 @@ pub fn migrate(app: &AppHandle, data_dir: &Path, settings: &mut Settings) {
     // We turn off the old program's start only after taking over successfully, so that the notes are there in any case.
     if ok {
         if command.is_some() {
-            if crate::autostart::set(app, true).is_ok() {
+            if perecix_desktop::autostart::set(app, crate::desktop::NAME, true).is_ok() {
                 os::remove_autostart();
             }
         }

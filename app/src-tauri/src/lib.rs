@@ -8,8 +8,6 @@ mod i18n;
 mod settings;
 
 #[cfg(desktop)]
-mod autostart;
-#[cfg(desktop)]
 mod commands;
 #[cfg(desktop)]
 mod desktop;
@@ -29,8 +27,6 @@ mod platform;
 mod state;
 #[cfg(desktop)]
 mod tab;
-#[cfg(desktop)]
-mod updater;
 #[cfg(desktop)]
 mod windows;
 

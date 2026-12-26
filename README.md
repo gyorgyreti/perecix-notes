@@ -6,11 +6,12 @@ Sticky notes that stay on your screen, above every window, for Windows and macOS
 phone. Available in English and Hungarian.
 
 - `crates/notes-core`: the core: data model, storage, merging, taking over the old data, arranging (Rust, with tests)
-- `crates/perecix-tabs`: the tab at the edge of the screen; the same crate is in Perecix Capture and Perecix Safe
 - `app/src-tauri`: the app (Tauri 2): note windows, tray icon, hotkeys, sync, update; the phone's part is in the
   `src/mobile` folder
 - `app/src`: the interface (Svelte + TypeScript): the note and the main window, the phone's in the `phone` folder
 - `crates/tauri-plugin-notes-mobile`: the Android widgets, notifications and the background sync (Kotlin)
+- [perecix-common](https://github.com/gyorgyreti/perecix-common): what the Perecix apps have in common (the tab at the edge of
+  the screen, the logo, the colours, updating, starting with the system) is in a repository of its own
 - `.github/workflows`: GitHub builds and releases the installers with these
 
 ## Installing
