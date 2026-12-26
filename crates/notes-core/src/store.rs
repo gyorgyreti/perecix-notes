@@ -11,7 +11,7 @@ use serde_json::{json, Map, Value};
 use chrono::NaiveDateTime;
 use sha2::{Digest, Sha256};
 
-use crate::model::{natural_tilt, new_id, Look, Note, Patch};
+use crate::model::{clean_rich, natural_tilt, new_id, Look, Note, Patch};
 use crate::extras::{self, Extras, Field};
 use crate::now;
 use crate::remind::{local_now, Remind};
@@ -195,8 +195,9 @@ impl Store {
             let kind = v(extras::KIND).and_then(Value::as_str).unwrap_or_default();
             let remind = v(extras::REMIND).and_then(Remind::clean);
             let folded = v(extras::FOLDED).and_then(Value::as_bool).unwrap_or(false);
-            if n.kind != kind || n.remind != remind || n.folded != folded {
-                (n.kind, n.remind, n.folded) = (kind.into(), remind, folded);
+            let rich = v(extras::RICH).and_then(clean_rich);
+            if n.kind != kind || n.remind != remind || n.folded != folded || n.rich != rich {
+                (n.kind, n.remind, n.folded, n.rich) = (kind.into(), remind, folded, rich);
                 changed.push(n.id.clone());
             }
         }
@@ -218,6 +219,7 @@ impl Store {
             (extras::KIND, json!(old.kind), json!(new.kind)),
             (extras::REMIND, json!(old.remind), json!(new.remind)),
             (extras::FOLDED, json!(old.folded), json!(new.folded)),
+            (extras::RICH, json!(old.rich), json!(new.rich)),
         ] {
             if was != is {
                 self.set_extra(&new.id, name, is);
@@ -403,6 +405,7 @@ impl Store {
         note.kind = fields.get(extras::KIND).and_then(|f| f.v.as_str()).unwrap_or_default().into();
         note.remind = fields.get(extras::REMIND).and_then(|f| Remind::clean(&f.v));
         note.folded = fields.get(extras::FOLDED).and_then(|f| f.v.as_bool()).unwrap_or(false);
+        note.rich = fields.get(extras::RICH).and_then(|f| clean_rich(&f.v));
         Some(Trashed { note, deleted_at: f.t })
     }
 
@@ -426,6 +429,9 @@ impl Store {
         for id in ids {
             if self.trashed(id).is_some() {
                 self.set_extra(id, extras::TRASH, Value::Null);
+                if self.extras.get(id).is_some_and(|f| f.contains_key(extras::RICH)) {
+                    self.set_extra(id, extras::RICH, Value::Null);
+                }
             }
         }
         self.save_extras();

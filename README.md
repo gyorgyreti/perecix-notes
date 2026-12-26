@@ -94,6 +94,10 @@ later, the text stays.
 - **Time:** something to be reminded of at a given day and time, once or again and again (every day, on weekdays, every
   week, month or year, or every 2 weeks and so on).
 
+- **Complex:** formatted text with headings, lists, tables, pictures and links. While you write in it, a bar of two rows is
+  beside the note: font, size, bold, colours and so on in the first, the style, alignment, lists, table, picture and link in
+  the second. A table wider than the note is scrolled by itself. A click opens a link; while you write, Ctrl+click.
+
 **Reminders** can be put on a note of any type. When the time comes, the note comes forward from wherever it is, folded or
 hidden too, and stays on top until you choose **Done** or **Later**; for later you say in how long or exactly when. The time
 is that of the clock on the wall, wherever you are.
@@ -132,7 +136,8 @@ taken one. There is no Ctrl+Alt combination on purpose: on a Hungarian keyboard 
 - If you change the same note on two computers, the later version is kept; the text and the look are synced separately.
   Deletions are remembered for 90 days.
 - The type, the reminder, folding and the trash are in a file of their own (`notes-extras.json`), so a computer or phone
-  with a version before 1.3 does not lose them. A list is there as a text with ☐ and ☑ signs.
+  with a version before 1.3 does not lose them. A list is there as a text with ☐ and ☑ signs, a complex note as its plain
+  text; if that is changed there, the parts left as they were keep their formatting.
 - It uploads within about 1 second after a local change, and checks every 10 seconds whether the file on Drive has changed
   (more often for a while after a change).
 - The sign-in goes into the system's keychain. Signing out deletes it only on this computer; to revoke it fully: Google

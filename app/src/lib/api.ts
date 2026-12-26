@@ -2,7 +2,7 @@ import { addPluginListener, invoke } from '@tauri-apps/api/core';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 
 /** The type of a note; '' is the standard one. A later version may know more. */
-export const KINDS = ['', 'list', 'time'] as const;
+export const KINDS = ['', 'list', 'time', 'rich'] as const;
 export type Kind = (typeof KINDS)[number];
 
 export type Unit = 'day' | 'weekday' | 'week' | 'month' | 'year';
@@ -32,6 +32,8 @@ export interface Note {
   kind?: string;
   remind?: Remind | null;
   folded?: boolean;
+  /** The formatted text of a complex note, see rich.ts. */
+  rich?: unknown;
   /** Its reminder speaks now. */
   due?: boolean;
 }
@@ -84,6 +86,13 @@ export interface UpdateInfo {
   version: string;
 }
 
+/** Where the editing bar of a note is, from the paper's centre. */
+export interface BarPlace {
+  x: number;
+  y: number;
+  below: boolean;
+}
+
 export const PALETTE = ['#fff799', '#ffb8d9', '#c2f5b5', '#b3dcff', '#ffd08a', '#dcc2ff'] as const;
 export const ARRANGE = ['grid', 'color', 'cascade', 'right', 'top', 'board', 'straighten'] as const;
 
@@ -103,6 +112,9 @@ export const api = {
   resetPosition: (id: string) => invoke<void>('reset_position', { id }),
   drag: (id: string) => invoke<void>('drag_note', { id }),
   layout: (id: string, w: number, h: number, rotation: number, commit: boolean) => invoke<void>('layout_note', { id, w: Math.round(w), h: Math.round(h), rotation, commit }),
+  /** The room for the editing bar beside the note: its whole size, and how high it is now. */
+  bar: (id: string, size: [number, number] | null, open: number) => invoke<BarPlace | null>('note_bar', { id, size, open }),
+  openLink: (url: string) => invoke<void>('open_link', { url }),
   menu: (id: string) => invoke<void>('note_menu', { id }),
   arrange: (mode: string) => invoke<void>('arrange', { mode }),
   hideAll: (on: boolean) => invoke<void>('set_hidden_all', { on }),

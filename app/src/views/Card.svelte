@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import type { Editor } from '@tiptap/core';
   import { api, KINDS, PALETTE, type Kind, type Note, type Remind } from '../lib/api';
   import { t } from '../lib/info.svelte';
   import Chooser from '../lib/Chooser.svelte';
@@ -15,25 +16,28 @@
   let asking = $state(false);
   let setting = $state(false);
   let standard = $state(false);
+  let writing = $state(false);
+  let richText = $state<{ focus: () => void; choose: () => void }>();
+  let editor = $state.raw<Editor>();
   let area = $state<HTMLTextAreaElement>();
-  const KIND_TEXT = { '': 'kindStandard', list: 'kindList', time: 'kindTime' } as const;
+  const KIND_TEXT = { '': 'kindStandard', list: 'kindList', time: 'kindTime', rich: 'kindRich' } as const;
   const kind = $derived((KINDS as readonly string[]).includes(note.kind ?? '') ? ((note.kind ?? '') as Kind) : '');
 
   // While someone types here or drags a slider, the local value is shown; the change is saved after a short delay.
-  let draft = $state<Partial<Note>>({});
+  let draft = $state.raw<Partial<Note>>({});
   let timer: ReturnType<typeof setTimeout> | undefined;
   const shown = $derived({ ...note, ...draft });
   function change(patch: Partial<Note>, ms: number) {
-    Object.assign(draft, patch);
+    draft = { ...draft, ...patch };
     clearTimeout(timer);
     timer = setTimeout(save, ms);
   }
   async function save() {
     clearTimeout(timer);
-    const sent = $state.snapshot(draft) as Partial<Note>;
+    const sent = draft;
     if (!Object.keys(sent).length) return;
     await api.update(note.id, sent);
-    for (const k of Object.keys(sent) as (keyof Note)[]) if (draft[k] === sent[k]) delete draft[k];
+    draft = Object.fromEntries(Object.entries(draft).filter(([k, v]) => v !== sent[k as keyof Note]));
   }
 
   const choosing = $derived(!note.done && !kind && !note.remind && !setting && !standard && !shown.text.trim());
@@ -59,6 +63,14 @@
     {#if note.remind}<div class="when"><When {note} onClick={note.due || note.done ? undefined : () => (setting = !setting)} /></div>{/if}
     {#if kind === 'list'}
       <div class="list" inert={note.done}><List text={shown.text} size={14} onChange={(text) => change({ text }, 350)} onBlur={save} /></div>
+    {:else if kind === 'rich'}
+      {#await import('../lib/complex') then { RichBar, RichText }}
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div class="list" style="--c:{note.color}" onfocusin={() => (writing = true)} onfocusout={(e) => (writing = e.currentTarget.contains(e.relatedTarget as Node | null))}>
+          <RichText bind:this={richText} text={shown.text} rich={shown.rich} size={14} editable={!note.done} onChange={(text, rich) => change({ text, rich }, 350)} onBlur={save} onEditor={(e) => (editor = e)} />
+          {#if writing && editor && !note.done}<div class="tools"><RichBar {editor} size={note.font_size} onImage={() => richText?.choose()} /></div>{/if}
+        </div>
+      {/await}
     {:else}
       <textarea bind:this={area} value={shown.text} placeholder={t(kind === 'time' ? 'timePlaceholder' : 'placeholder')} aria-label={t('notes')} oninput={(e) => change({ text: e.currentTarget.value }, 350)} onblur={save}></textarea>
     {/if}
@@ -128,6 +140,14 @@
     display: flex;
     flex-direction: column;
     max-height: 320px;
+  }
+  .tools {
+    position: fixed;
+    z-index: 5;
+    left: 50%;
+    bottom: 16px;
+    max-width: calc(100vw - 16px);
+    transform: translateX(-50%);
   }
   .paper > textarea {
     display: block;

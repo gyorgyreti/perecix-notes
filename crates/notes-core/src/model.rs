@@ -3,7 +3,7 @@
 
 use rand::Rng;
 use serde::Serialize;
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 
 use crate::remind::Remind;
 
@@ -15,6 +15,9 @@ pub const FOLDED_H: i32 = 40;
 /// The types of a note; the standard one is "". A type of a later version is kept, and shown as a standard one.
 pub const LIST: &str = "list";
 pub const TIME: &str = "time";
+pub const RICH: &str = "rich";
+/// The most a formatted text can take, with its pictures.
+const RICH_MAX: usize = 6_000_000;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Note {
@@ -44,6 +47,10 @@ pub struct Note {
     pub remind: Option<Remind>,
     #[serde(skip_serializing_if = "is_false")]
     pub folded: bool,
+    /// The formatted text of a complex note: `{"doc": the editor's document, "text": what `text` was then}`. If `text` is
+    /// another one, a version before 1.4 has changed it, and that counts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rich: Option<Value>,
     /// Its reminder's time has come, and it has not been answered yet.
     #[serde(skip_serializing_if = "is_false")]
     pub due: bool,
@@ -75,6 +82,7 @@ impl Default for Note {
             kind: String::new(),
             remind: None,
             folded: false,
+            rich: None,
             due: false,
         }
     }
@@ -90,6 +98,7 @@ pub struct Patch {
     /// `Some(None)` takes the reminder away.
     pub remind: Option<Option<Remind>>,
     pub folded: Option<bool>,
+    pub rich: Option<Value>,
     pub look: Look,
 }
 
@@ -183,6 +192,19 @@ impl Look {
     }
 }
 
+/// What a link in a note may open: nothing that would start a program or a file.
+pub fn is_link(url: &str) -> bool {
+    let u = url.trim().to_ascii_lowercase();
+    ["https://", "http://", "mailto:", "tel:"].iter().any(|s| u.starts_with(s) && u.len() > s.len()) && !u.chars().any(char::is_control)
+}
+
+/// A formatted text that can be kept.
+pub fn clean_rich(v: &Value) -> Option<Value> {
+    let (doc, text) = (v.get("doc")?, v.get("text")?.as_str()?);
+    let v = json!({ "doc": doc.is_object().then_some(doc)?, "text": text });
+    (v.to_string().len() <= RICH_MAX).then_some(v)
+}
+
 impl Patch {
     pub fn clean(v: &Value) -> Self {
         let Some(o) = v.as_object() else { return Self::default() };
@@ -196,6 +218,7 @@ impl Patch {
                 v => v.and_then(Remind::clean).map(Some),
             },
             folded: o.get("folded").and_then(Value::as_bool),
+            rich: o.get("rich").and_then(clean_rich),
             look: Look::clean(o),
         }
     }
@@ -217,6 +240,9 @@ impl Patch {
             n.remind = r.clone();
         }
         n.folded = self.folded.unwrap_or(n.folded);
+        if self.rich.is_some() {
+            n.rich = self.rich.clone();
+        }
         self.look.apply(n);
     }
 }
@@ -224,7 +250,7 @@ impl Patch {
 impl Note {
     /// Without what `extras` holds.
     pub fn plain(&self) -> Self {
-        Self { kind: String::new(), remind: None, folded: false, due: false, ..self.clone() }
+        Self { kind: String::new(), remind: None, folded: false, rich: None, due: false, ..self.clone() }
     }
 
     /// Whether only its header is to be seen. While its reminder speaks, all of it is.

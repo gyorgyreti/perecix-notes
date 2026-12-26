@@ -1,10 +1,12 @@
 //! The commands the interface can call.
 
+use notes_core::geometry::Bar;
 use notes_core::store::Trashed;
 use notes_core::{Note, Patch};
 use perecix_desktop::{autostart, updater};
 use serde_json::Value;
 use tauri::{AppHandle, Manager, State};
+use tauri_plugin_opener::OpenerExt;
 
 use crate::desktop::NAME;
 use crate::state::{self, AppState, Info};
@@ -84,6 +86,19 @@ pub fn drag_note(app: AppHandle, id: String) {
 #[tauri::command(async)]
 pub fn layout_note(app: AppHandle, id: String, w: i32, h: i32, rotation: f64, commit: bool) {
     windows::layout(&app, &id, w, h, rotation, commit);
+}
+
+#[tauri::command(async)]
+pub fn note_bar(app: AppHandle, id: String, size: Option<(f64, f64)>, open: f64) -> Option<Bar> {
+    windows::set_bar(&app, &id, size, open)
+}
+
+/// A link in a note, in the system's own browser or mail program.
+#[tauri::command(async)]
+pub fn open_link(app: AppHandle, url: String) {
+    if notes_core::model::is_link(&url) {
+        let _ = app.opener().open_url(url, None::<&str>);
+    }
 }
 
 #[tauri::command]

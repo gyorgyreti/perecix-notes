@@ -88,6 +88,33 @@ def main():
             assert not call("list_trash") and "Shopping" not in (folder / "extras.json").read_text(encoding="utf-8")
             check("deleted, brought back, deleted for good")
 
+            # A complex note: its window has room for the bar from the start, so nothing jumps when the writing begins.
+            call("tab_do", what="new")
+            app.until("the new note", lambda: app.notes() == [True])
+            id = call("list_notes")[0]["id"]
+            win = f"note-{id}"
+            small = app.where(win)
+            change(kind="rich", text="Party\nMilk\n☐ Music")
+            app.until("the editor", lambda: app.js(win, "document.querySelectorAll('.tiptap p').length === 3 && document.querySelectorAll('.tiptap li').length === 1"))
+            app.until("room for the bar", lambda: app.where(win)[2] > small[2] * 1.3)
+            time.sleep(.5)
+            wide = app.where(win)
+            app.js(win, "(document.querySelector('.tiptap').focus(), 1)")
+            app.until("the bar", lambda: app.js(win, "document.querySelectorAll('.bar .rows > div').length === 2"))
+            r = app.js(win, "(r => [r.left, r.top, innerWidth - r.right, innerHeight - r.bottom])(document.querySelector('.bar .rows').getBoundingClientRect())")
+            assert min(r) >= 0 and app.where(win) == wide, (r, wide, app.where(win))
+            app.js(win, "(getSelection().selectAllChildren(document.querySelector('.tiptap p')), 1)")
+            time.sleep(.3)
+            app.js(win, "(document.querySelector('.bar .i').click(), 1)")
+            app.until("the bold text is saved", lambda: '"bold"' in json.dumps(extras().get("rich", {})))
+            app.js(win, "(document.execCommand('insertText', false, 'Feast'), 1)")
+            app.until("its plain text", lambda: saved()[0]["text"] == "Feast\nMilk\n☐ Music")
+            assert extras()["rich"]["v"]["text"] == saved()[0]["text"] and "rich" not in saved()[0]
+            # An older version, which knows only the text, has changed a line.
+            change(text="Feast\nBread\n☐ Music")
+            app.until("the line is another one, the rest is as it was", lambda: app.js(win, "document.querySelectorAll('.tiptap p')[1].textContent === 'Bread' && !!document.querySelector('.tiptap strong') && document.querySelectorAll('.tiptap li').length === 1"))
+            check("a complex note, with its bar beside it")
+
             app.p.stdin.close()
             assert app.p.wait(15) == 0
         finally:

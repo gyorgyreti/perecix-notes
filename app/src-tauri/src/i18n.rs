@@ -47,6 +47,7 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("kind", "Típus", "Type"),
     ("kind_standard", "Standard", "Standard"),
     ("kind_list", "Lista", "List"),
+    ("kind_rich", "Komplex", "Complex"),
     ("kind_time", "Időpont", "Time"),
     ("remind", "Emlékeztető…", "Reminder…"),
     ("folded", "Összecsukva", "Folded"),

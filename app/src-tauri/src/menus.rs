@@ -2,7 +2,7 @@
 
 use std::sync::atomic::Ordering;
 
-use notes_core::model::{LIST, PALETTE, TIME};
+use notes_core::model::{LIST, PALETTE, RICH, TIME};
 use notes_core::{Note, Patch};
 use perecix_desktop::autostart;
 use serde_json::json;
@@ -111,7 +111,7 @@ fn note_menu(app: &AppHandle, n: &Note) -> tauri::Result<Menu<Wry>> {
         font = font.item(&check("font_size", size.to_string(), size.to_string(), n.font_size == size)?);
     }
     let mut kind = SubmenuBuilder::new(app, tr("kind"));
-    for (value, key) in [("", "kind_standard"), (LIST, "kind_list"), (TIME, "kind_time")] {
+    for (value, key) in [("", "kind_standard"), (LIST, "kind_list"), (TIME, "kind_time"), (RICH, "kind_rich")] {
         kind = kind.item(&check("kind", value.into(), tr(key), n.kind == value)?);
     }
     let text = |field: &str, label: String| MenuItemBuilder::with_id(id(field, String::new()), label).build(app);
