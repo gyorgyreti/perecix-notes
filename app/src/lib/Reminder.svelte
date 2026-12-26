@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Note, Remind, Unit } from './api';
   import { now } from './clock.svelte';
-  import { t } from './info.svelte';
+  import { app, t } from './info.svelte';
   import { dateOf, parseStamp, sayTime, stamp, timeOf } from './when';
   import './form.css';
 
@@ -70,13 +70,15 @@
     [day, hour, count] = ['', '', null];
     putting = true;
   }
+  // Android shows nothing in an empty date or time field, not even what it is for.
+  const bare = $derived(app.info.platform === 'android');
   const missing = $derived(exact && !target ? t('giveLater') : t('setIt'));
 </script>
 
 {#snippet dayAndHour()}
   <div class="line">
-    <input class="wide" type="date" aria-label={t('day')} min={dateOf(now())} max="9999-12-31" bind:value={day} />
-    <input type="time" aria-label={t('hour')} bind:value={hour} />
+    <span class="field wide"><input type="date" aria-label={t('day')} min={dateOf(now())} max="9999-12-31" bind:value={day} />{#if bare && !day}<i>{t('day')}</i>{/if}</span>
+    <span class="field"><input type="time" aria-label={t('hour')} bind:value={hour} />{#if bare && !hour}<i>{t('hour')}</i>{/if}</span>
   </div>
 {/snippet}
 

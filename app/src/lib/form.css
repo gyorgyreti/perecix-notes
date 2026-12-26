@@ -19,6 +19,23 @@
 .form .line > .wide {
   flex-grow: 1.5;
 }
+.form .field {
+  position: relative;
+  display: flex;
+}
+.form .field input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+}
+.form .field i {
+  position: absolute;
+  left: 13px;
+  top: 0;
+  font: 600 var(--form-font, 13px) / var(--form-h, 34px) Inter, 'Segoe UI', system-ui, sans-serif;
+  opacity: 0.75;
+  pointer-events: none;
+}
 .form input,
 .form select,
 .form button {
