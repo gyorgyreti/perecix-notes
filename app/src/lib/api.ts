@@ -1,6 +1,19 @@
 import { addPluginListener, invoke } from '@tauri-apps/api/core';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 
+/** The type of a note; '' is the standard one. A later version may know more. */
+export const KINDS = ['', 'list', 'time'] as const;
+export type Kind = (typeof KINDS)[number];
+
+export type Unit = 'day' | 'weekday' | 'week' | 'month' | 'year';
+
+export interface Remind {
+  at: string;
+  repeat?: { unit: Unit; every: number; from?: string };
+  /** Put off until this. */
+  later?: string;
+}
+
 export interface Note {
   id: string;
   text: string;
@@ -16,6 +29,15 @@ export interface Note {
   done: boolean;
   font_size: number;
   updated: number;
+  kind?: string;
+  remind?: Remind | null;
+  folded?: boolean;
+  /** Its reminder speaks now. */
+  due?: boolean;
+}
+
+export interface Trashed extends Note {
+  deleted_at: number;
 }
 
 export type HotkeyAction = 'new' | 'toggle' | 'clickthrough';
@@ -73,7 +95,11 @@ export const api = {
   update: (id: string, patch: Partial<Note>) => invoke<void>('update_note', { id, patch }),
   create: () => invoke<Note>('create_note'),
   remove: (id: string) => invoke<void>('delete_note', { id }),
-  newNear: (id: string) => invoke<void>('new_near', { id }),
+  /** The ✓: the note is done, or if its reminder repeats and speaks now, this time of it. */
+  finish: (id: string) => invoke<void>('finish_note', { id }),
+  trash: () => invoke<Trashed[]>('list_trash'),
+  restore: (id: string) => invoke<void>('restore_note', { id }),
+  purge: (ids: string[]) => invoke<void>('purge_notes', { ids }),
   resetPosition: (id: string) => invoke<void>('reset_position', { id }),
   drag: (id: string) => invoke<void>('drag_note', { id }),
   layout: (id: string, w: number, h: number, rotation: number, commit: boolean) => invoke<void>('layout_note', { id, w: Math.round(w), h: Math.round(h), rotation, commit }),
