@@ -10,7 +10,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 
 use crate::model::{Look, Note};
-use crate::{now, Store};
+use crate::{extras, now, Store};
 
 pub const FILE_NAME: &str = "postit.json";
 pub const TOMBSTONE_SECS: f64 = 90.0 * 86400.0;
@@ -69,38 +69,42 @@ impl Entry {
     }
 }
 
+pub fn valid_id(id: &str) -> bool {
+    (1..=32).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
 /// Checks the downloaded file: only the valid entries are kept.
 pub fn parse_doc(bytes: &[u8]) -> Notes {
     let doc: Value = serde_json::from_slice(bytes).unwrap_or_default();
     let mut out = Notes::new();
     let Some(notes) = doc.get("notes").and_then(Value::as_object) else { return out };
     for (id, e) in notes {
-        let valid_id = (1..=32).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
-        let Some(o) = e.as_object().filter(|_| valid_id) else { continue };
-        let updated = match o.get("updated") {
-            None | Some(Value::Null) => 0.0,
-            Some(v) => match v.as_f64() {
-                Some(t) => t,
-                None => continue,
-            },
-        };
-        let entry = if o.get("deleted").and_then(Value::as_bool).unwrap_or(false) {
-            Entry::deleted(updated)
-        } else {
-            let text = |k: &str| o.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
-            Entry {
-                deleted: false,
-                updated,
-                text: text("text"),
-                done: o.get("done").and_then(Value::as_bool).unwrap_or(false),
-                by: text("by"),
-                look: o.get("look").and_then(Value::as_object).map(Look::clean).unwrap_or_default(),
-                look_updated: o.get("look_updated").and_then(Value::as_f64).unwrap_or(0.0),
-            }
-        };
+        let Some(entry) = parse_entry(e).filter(|_| valid_id(id)) else { continue };
         out.insert(id.clone(), entry);
     }
     out
+}
+
+pub fn parse_entry(e: &Value) -> Option<Entry> {
+    let o = e.as_object()?;
+    let updated = match o.get("updated") {
+        None | Some(Value::Null) => 0.0,
+        Some(v) => v.as_f64()?,
+    };
+    Some(if o.get("deleted").and_then(Value::as_bool).unwrap_or(false) {
+        Entry::deleted(updated)
+    } else {
+        let text = |k: &str| o.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+        Entry {
+            deleted: false,
+            updated,
+            text: text("text"),
+            done: o.get("done").and_then(Value::as_bool).unwrap_or(false),
+            by: text("by"),
+            look: o.get("look").and_then(Value::as_object).map(Look::clean).unwrap_or_default(),
+            look_updated: o.get("look_updated").and_then(Value::as_f64).unwrap_or(0.0),
+        }
+    })
 }
 
 pub fn build_doc(notes: &Notes, host: &str) -> Vec<u8> {
@@ -193,5 +197,43 @@ pub async fn sync_once<D: Drive>(drive: &D, store: &Mutex<Store>, dirty: &Atomic
         }
     }
     store.lock().set_remote_version(version);
+    Ok(Outcome { changed: took || upload, refresh })
+}
+
+/// The same with the file of the extras. It goes before the notes: a type or a reminder may wait for its note, and what is
+/// in the trash is up there before the note is gone.
+pub async fn sync_extras<D: Drive>(drive: &D, store: &Mutex<Store>) -> Result<Outcome, D::Error> {
+    let files = drive.list().await?;
+    {
+        let mut st = store.lock();
+        let unchanged = files.len() == 1 && files[0].version.is_some() && files[0].version.as_deref() == st.extras_version();
+        if unchanged && !st.extras_dirty() {
+            return Ok(Outcome { changed: false, refresh: Vec::new() });
+        }
+        st.set_extras_dirty(false);
+    }
+    let r = exchange_extras(drive, store, &files).await;
+    if r.is_err() {
+        store.lock().set_extras_dirty(true);
+    }
+    r
+}
+
+async fn exchange_extras<D: Drive>(drive: &D, store: &Mutex<Store>, files: &[RemoteFile]) -> Result<Outcome, D::Error> {
+    let mut remote = extras::Extras::new();
+    for f in files {
+        remote = extras::merge(&extras::parse(&drive.download(&f.id).await?), &remote);
+    }
+    let (out, refresh, took) = store.lock().merge_extras(&remote);
+    let mut version = files.first().and_then(|f| f.version.clone());
+    let upload = out != remote || files.len() > 1;
+    if upload {
+        let up = drive.upload(files.first().map(|f| f.id.as_str()), extras::build(&out)).await?;
+        version = up.version;
+        for f in files.iter().filter(|f| f.id != up.id) {
+            let _ = drive.delete(&f.id).await;
+        }
+    }
+    store.lock().set_extras_version(version);
     Ok(Outcome { changed: took || upload, refresh })
 }
