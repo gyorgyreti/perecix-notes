@@ -22,7 +22,6 @@ impl Host for Tab {
         let view = match part {
             Part::Tab => window::TAB,
             Part::Panel => window::PANEL,
-            Part::Strip => window::STRIP,
         };
         WebviewUrl::App(format!("index.html#{view}").into())
     }

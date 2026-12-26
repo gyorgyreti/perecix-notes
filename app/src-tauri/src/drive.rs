@@ -32,7 +32,7 @@ fn one(app: &AppHandle, v: &Value) -> Value {
     }
     if let Some(p) = v["pointer"].as_array() {
         let at = |i: usize| p.get(i).and_then(Value::as_f64).unwrap_or(0.0);
-        *perecix_tabs::window::POINTER.lock() = Some((at(0), at(1), p.get(2) == Some(&Value::Bool(true))));
+        *perecix_tabs::window::POINTER.lock().unwrap() = Some((at(0), at(1), p.get(2) == Some(&Value::Bool(true))));
         return Value::Null;
     }
     let Some(w) = v["window"].as_str().and_then(|l| app.get_webview_window(l)) else { return json!({ "error": "no window" }) };

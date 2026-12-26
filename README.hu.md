@@ -69,8 +69,8 @@ ugyanazokat a cetliket látja, amíg nem minden gépen állsz át.
 ## Használat
 
 **A fül:** a képernyő szélén egy kis fül ül. Ha ráviszed az egeret: új cetli, a cetlik elrejtése vagy megjelenítése, az
-átkattintható mód, és a ceruza, amely a főablakot nyitja meg. Bármelyik képernyő bármelyik szélére húzhatod; a többi
-Perecix app fülét nem takarja el, melléjük áll. Jobb kattintással vagy a tálcaikon menüjéből rejthető el.
+átkattintható mód, és a ceruza, amely a főablakot nyitja meg. Bármelyik képernyő bármelyik szélére húzhatod;
+pontosan ott marad, ahol húzás közben látod, a többi Perecix app füle pedig helyet ad neki. Jobb kattintással vagy a tálcaikon menüjéből rejthető el.
 
 **A cetlin**
 

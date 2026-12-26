@@ -32,8 +32,8 @@ parking_lot = "0.12"
 sys-locale = "0.3"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
-perecix-desktop = { git = "https://github.com/gyorgyreti/perecix-common", tag = "v1.0.0" }
-perecix-tabs = { git = "https://github.com/gyorgyreti/perecix-common", tag = "v1.0.0", features = ["window"] }
+perecix-desktop = { git = "https://github.com/gyorgyreti/perecix-common", tag = "v2.0.0" }
+perecix-tabs = { git = "https://github.com/gyorgyreti/perecix-common", tag = "v2.0.0", features = ["window"] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-global-shortcut = "2"
