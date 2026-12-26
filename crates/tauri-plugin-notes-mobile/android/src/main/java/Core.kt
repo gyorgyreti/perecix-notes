@@ -25,6 +25,9 @@ internal object Core {
     external fun finish(id: String)
     external fun unpin(id: String)
 
+    /** A new note with a text shared by another app; its identifier. */
+    external fun share(text: String): String
+
     /** A whole sync; true if it has to be retried later. */
     external fun sync(): Boolean
     external fun foreground(on: Boolean)
@@ -36,6 +39,9 @@ internal class Note(o: JSONObject) {
     val color: String = o.getString("color")
     val fontSize: Int = o.getInt("font_size")
     val pinned: Boolean = o.getBoolean("pinned")
+
+    /** Since when its reminder speaks. */
+    val due: Long? = if (o.isNull("due")) null else o.getLong("due")
 }
 
 /** What the widgets and the notifications show, in one snapshot. */
@@ -48,6 +54,9 @@ internal class State private constructor(ctx: Context, o: JSONObject) {
         "light" -> false
         else -> ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     }
+
+    /** When the next reminder speaks. */
+    val alarm: Long? = if (o.isNull("alarm")) null else o.getLong("alarm")
     val notes: List<Note> = o.getJSONArray("notes").let { a -> (0 until a.length()).map { Note(a.getJSONObject(it)) } }
 
     fun text(key: String): String = texts.optString(key)

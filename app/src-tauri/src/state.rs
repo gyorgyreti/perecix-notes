@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use notes_core::store::Change;
 use notes_core::{Note, Patch, Store};
 use parking_lot::Mutex;
 use serde::Serialize;
@@ -88,6 +89,17 @@ pub fn notes_changed(app: &AppHandle, ids: Vec<String>) {
 pub fn update_note(app: &AppHandle, id: &str, patch: &Patch) {
     let st = app.state::<AppState>();
     let change = st.store.lock().update(id, patch);
+    told(app, id, change);
+}
+
+/// The ✓: this note is done, or if its reminder repeats, this time of it.
+pub fn finish_note(app: &AppHandle, id: &str) {
+    let change = app.state::<AppState>().store.lock().finish(id);
+    told(app, id, change);
+}
+
+fn told(app: &AppHandle, id: &str, change: Change) {
+    let st = app.state::<AppState>();
     if change.synced {
         st.sync.local_changed();
     }
@@ -110,6 +122,30 @@ pub fn delete_note(app: &AppHandle, id: &str) {
     if gone {
         st.sync.local_changed();
         notes_changed(app, vec![id.into()]);
+    }
+}
+
+pub fn restore_note(app: &AppHandle, id: &str) {
+    let st = app.state::<AppState>();
+    let back = st.store.lock().restore(id);
+    if back {
+        st.sync.local_changed();
+        notes_changed(app, vec![id.into()]);
+    }
+}
+
+pub fn purge_notes(app: &AppHandle, ids: &[String]) {
+    let st = app.state::<AppState>();
+    st.store.lock().purge(ids);
+    st.sync.local_changed();
+    notes_changed(app, Vec::new());
+}
+
+/// Whose reminder's time has come?
+pub fn tick(app: &AppHandle) {
+    let ids = app.state::<AppState>().store.lock().tick(notes_core::remind::local_now());
+    if !ids.is_empty() {
+        notes_changed(app, ids);
     }
 }
 

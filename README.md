@@ -38,9 +38,11 @@ The data is in `%APPDATA%\Perecix Notes`. **Uninstalling:** in Settings, among t
    the browser may install apps: this has to be allowed.
 2. Sign in with the Google account you use on your computer, or start without Google.
 
-- **Board:** tap a note to write on it, ✓ marks it done, a long press brings the colour, the text size, the tilt and
-  deleting.
+- **Board:** tap a note to write on it, ✓ marks it done, a long press brings the type, the colour, the text
+  size, the tilt, folding and deleting.
 - **On the home screen:** a note in its own shape, or all of them in a list that can be scrolled. ✓ works there too.
+- **Reminders:** a notification comes to the minute, with **Done** and **Later** on it, even if the app is not running.
+- **Sharing from another app:** share a text or a link in any app, choose **New note**, and it is there as a note.
 - **Keep in front:** the note stays out as a notification, readable on the lock screen too. The **Take down** button
   removes it.
 - **Sync:** while the app is open, changes get over within seconds; the widgets are refreshed at least every 15 minutes,
@@ -78,9 +80,25 @@ exactly where you see it while dragging, and the tabs of the other Perecix apps 
 - Moving: grab it anywhere and drag. Writing: click on it. Leaving the text: Esc or a click elsewhere. Everything is saved
   by itself.
 - Resizing: with the folded bottom right corner. Rotating: scroll on the header (finer with Shift).
-- `+` a new note next to it, `✓` done (it turns green and disappears, and can be brought back from the main window's
-  **Done** page), `×` hides it (an empty note is deleted for good).
-- Right-click: colour, rotation, opacity, text size, always on top, hide, delete.
+- `✓` done (it turns green and disappears, and can be brought back from the main window's **Done** page), `×` hides it
+  (an empty note is deleted for good).
+- Folding to one line: double-click on the header; the same opens it again.
+- Right-click: type, reminder, colour, rotation, opacity, text size, always on top, fold, hide, delete.
+
+**Types:** an empty note asks what it should be. If you simply start typing, it is a standard one. The type can be changed
+later, the text stays.
+
+- **Standard:** a text.
+- **List:** items with a tick, for shopping for example. Enter adds the next one, the dots on the left move it, `×` deletes
+  it. A ticked item goes grey and stays where it is.
+- **Time:** something to be reminded of at a given day and time, once or again and again (every day, on weekdays, every
+  week, month or year, or every 2 weeks and so on).
+
+**Reminders** can be put on a note of any type. When the time comes, the note comes forward from wherever it is, folded or
+hidden too, and stays on top until you choose **Done** or **Later**; for later you say in how long or exactly when. The time
+is that of the clock on the wall, wherever you are.
+
+**Trash:** a deleted note stays on the main window's **Trash** page for 30 days, and can be brought back from there.
 
 **In the main window** (click the tray icon or the Dock icon, or start the app again): all the notes (the hidden ones
 faded) and the done ones, search, setting the look, and **Arrange**: grid, by colour, cascade, column on the right, row at
@@ -106,13 +124,15 @@ taken one. There is no Ctrl+Alt combination on purpose: on a Hungarian keyboard 
 
 ## Sync with a Google account
 
-**Settings → Sync → Sign in with Google.** The notes' text, done state, colour, size, rotation, text size, opacity and
+**Settings → Sync → Sign in with Google.** The notes' text, type, reminder, done state, colour, size, rotation, text size, opacity and
 "always on top" are shared between your computers. The **place** and the visibility stay separate on each computer.
 
 - The data goes into the **hidden app folder** of your own Google Drive. The app sees nothing else of your Drive
   (`drive.appdata` permission).
 - If you change the same note on two computers, the later version is kept; the text and the look are synced separately.
   Deletions are remembered for 90 days.
+- The type, the reminder, folding and the trash are in a file of their own (`notes-extras.json`), so a computer or phone
+  with a version before 1.3 does not lose them. A list is there as a text with ☐ and ☑ signs.
 - It uploads within about 1 second after a local change, and checks every 10 seconds whether the file on Drive has changed
   (more often for a while after a change).
 - The sign-in goes into the system's keychain. Signing out deletes it only on this computer; to revoke it fully: Google
@@ -132,6 +152,7 @@ npm run check                 # check the interface
 npm run build && cargo test   # tests
 cargo build -p perecix-notes --features drive,tauri/custom-protocol
 python3 app/test/drive.py target/debug/perecix-notes   # the tab of the real app, with notes of its own
+python3 app/test/notes.py target/debug/perecix-notes   # its lists, reminders, folding and trash
 npx tauri build               # installer
 ```
 

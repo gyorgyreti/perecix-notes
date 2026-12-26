@@ -4,4 +4,5 @@
   <string name="widget_note_description">A note of your choice on your home screen, with a tick.</string>
   <string name="widget_list">All notes</string>
   <string name="widget_list_description">Your open notes in a list, with a button for a new one.</string>
+  <string name="share_new">New note</string>
 </resources>

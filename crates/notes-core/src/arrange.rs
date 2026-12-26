@@ -20,7 +20,7 @@ pub fn arrange(mode: &str, notes: &[Note], area: Rect) -> Vec<(String, Patch)> {
     let (l, t, r, b) = (area.x + pad, area.y + pad, area.right() - pad, area.bottom() - pad);
     let count = notes.len();
     let max_w = notes.iter().map(|n| n.w).max().unwrap_or(0) as f64;
-    let max_h = notes.iter().map(|n| n.h).max().unwrap_or(0) as f64;
+    let max_h = notes.iter().map(|n| n.height()).max().unwrap_or(0) as f64;
     let tilt = || natural_tilt(2.5);
     let mut out = Vec::with_capacity(count);
     match mode {
@@ -55,7 +55,7 @@ pub fn arrange(mode: &str, notes: &[Note], area: Rect) -> Vec<(String, Patch)> {
         "right" => {
             let (mut x, mut y, mut col) = (r, t, 0.0f64);
             for n in notes {
-                let (w, h) = (n.w as f64, n.h as f64);
+                let (w, h) = (n.w as f64, n.height() as f64);
                 if y + h > b && y > t {
                     x -= col + gap;
                     y = t;
@@ -69,7 +69,7 @@ pub fn arrange(mode: &str, notes: &[Note], area: Rect) -> Vec<(String, Patch)> {
         "top" => {
             let (mut x, mut y, mut row) = (l, t, 0.0f64);
             for n in notes {
-                let (w, h) = (n.w as f64, n.h as f64);
+                let (w, h) = (n.w as f64, n.height() as f64);
                 if x + w > r && x > l {
                     y += row + gap;
                     x = l;
@@ -89,7 +89,7 @@ pub fn arrange(mode: &str, notes: &[Note], area: Rect) -> Vec<(String, Patch)> {
             let ch = if rows > 1 { ((b - t) / rows as f64).max((max_h + 2.0 * gap) * 0.6) } else { b - t };
             for (i, n) in notes.iter().enumerate() {
                 let jx = (cw - n.w as f64 - gap).max(0.0) * rng.gen::<f64>();
-                let jy = (ch.min(b - t) - n.h as f64 - gap).max(0.0) * rng.gen::<f64>();
+                let jy = (ch.min(b - t) - n.height() as f64 - gap).max(0.0) * rng.gen::<f64>();
                 out.push(place(n, l + (i % cols) as f64 * cw + jx, t + (i / cols) as f64 * ch + jy, round1(rng.gen_range(-7.0..7.0))));
             }
         }

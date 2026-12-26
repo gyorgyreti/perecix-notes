@@ -30,12 +30,10 @@ private const val NOTIFY = "notify"
 @TauriPlugin(permissions = [Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = NOTIFY)])
 class NotesPlugin(private val activity: Activity) : Plugin(activity) {
     private var web: WebView? = null
-    private var route: String? = null
 
     override fun load(webView: WebView) {
         web = webView
         Core.ready(activity)
-        route = activity.intent?.getStringExtra(Surfaces.ROUTE)
         // The page gets the room between the system bars and the keyboard, so the buttons can always be reached.
         val root = activity.findViewById<View>(android.R.id.content)
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, i ->
@@ -48,9 +46,7 @@ class NotesPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     override fun onNewIntent(intent: Intent) {
-        val r = intent.getStringExtra(Surfaces.ROUTE) ?: return
-        route = r
-        trigger("route", JSObject())
+        if (Surfaces.route != null) trigger("route", JSObject())
     }
 
     override fun onResume(activity: AppCompatActivity) {
@@ -69,8 +65,8 @@ class NotesPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun route(invoke: Invoke) {
         val r = JSObject()
-        r.put("route", route)
-        route = null
+        r.put("route", Surfaces.route)
+        Surfaces.route = null
         invoke.resolve(r)
     }
 

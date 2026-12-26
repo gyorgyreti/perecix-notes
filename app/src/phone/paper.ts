@@ -1,5 +1,6 @@
 import type { Note } from '../lib/api';
 import { app } from '../lib/info.svelte';
+import { parseList } from '../lib/list';
 
 export const INK = '#2b2a28';
 
@@ -24,10 +25,11 @@ export function columns(notes: Note[]): [Note[], Note[]] {
   const height = [0, 0];
   for (const n of notes) {
     const perLine = Math.max(6, 340 / textSize(n.font_size, 23));
-    const lines = n.text.split('\n').reduce((sum, l) => sum + Math.max(1, Math.ceil(l.length / perLine)), 0);
+    const flat = n.folded && !n.due && !n.done;
+    const lines = flat ? 1 : n.kind === 'list' ? parseList(n.text).items.length + 1 : n.text.split('\n').reduce((sum, l) => sum + Math.max(1, Math.ceil(l.length / perLine)), 0);
     const i = height[0] <= height[1] ? 0 : 1;
     out[i].push(n);
-    height[i] += 60 + Math.max(2, Math.min(8, lines)) * textSize(n.font_size, 23) * 1.25;
+    height[i] += (flat ? 45 : 60) + Math.max(flat ? 1 : 2, Math.min(8, lines)) * textSize(n.font_size, 23) * 1.25;
   }
   return out;
 }

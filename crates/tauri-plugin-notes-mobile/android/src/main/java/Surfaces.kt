@@ -1,48 +1,55 @@
 package hu.perecix.notes.mobile
 
+import android.app.Activity
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.util.Log
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 
-/** Every place outside the app where a note is shown: the widgets and the "Keep in front" notifications. */
+/** Every place outside the app where a note is shown: the widgets, the "Keep in front" notifications and the reminders. */
 internal object Surfaces {
     private const val CHANNEL = "front"
     private const val TAG = "note"
-    const val ROUTE = "route"
+
+    /** The screen the app is to show, until it asks for it. The system may have stopped the app, and gives its old window
+     * back then: what came with the intent would get lost on the way. */
+    @Volatile
+    var route: String? = null
 
     fun refresh(ctx: Context) {
         val state = State.read(ctx)
         NoteWidget.update(ctx, state)
         ListWidget.update(ctx, state)
         notifications(ctx, state)
-        SyncWorker.schedule(ctx, state.signedIn && (hasWidgets(ctx) || state.notes.any { it.pinned }))
+        Reminders.update(ctx, state)
+        // Without widgets too: a reminder set on the computer has to get here in time.
+        SyncWorker.schedule(ctx, state.signedIn)
     }
 
-    private fun hasWidgets(ctx: Context): Boolean {
-        val m = AppWidgetManager.getInstance(ctx)
-        return listOf(NoteWidget::class.java, ListWidget::class.java).any { m.getAppWidgetIds(ComponentName(ctx, it)).isNotEmpty() }
+    /** Opens the app on a screen: `note/<identifier>`, `note/<identifier>/later` (when should it speak again), `new` or empty (board). */
+    fun show(from: Activity, to: String) {
+        route = to
+        from.startActivity(
+            (from.packageManager.getLaunchIntentForPackage(from.packageName) ?: Intent())
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        )
     }
 
-    /** Opens the app on a screen: `note/<identifier>`, `new` or empty (board). */
-    fun openIntent(ctx: Context, route: String): Intent =
-        (ctx.packageManager.getLaunchIntentForPackage(ctx.packageName) ?: Intent())
-            .setData(Uri.parse("perecix-notes:$route")) // without this, starting different notes would be the same
-            .putExtra(ROUTE, route)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-
-    fun open(ctx: Context, route: String): PendingIntent =
-        PendingIntent.getActivity(ctx, 0, openIntent(ctx, route), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    /** The same for the widgets and the notifications. */
+    fun open(ctx: Context, route: String): PendingIntent {
+        val i = Intent(ctx, OpenActivity::class.java).setData(Uri.parse("perecix-notes:$route")).putExtra("route", route)
+        return PendingIntent.getActivity(ctx, 0, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
 
     private fun notifications(ctx: Context, state: State) {
         val nm = NotificationManagerCompat.from(ctx)
@@ -85,6 +92,15 @@ internal object Surfaces {
                 Log.w("PerecixNotes", "no permission for notifications", e)
             }
         }
+    }
+}
+
+/** The invisible step between a widget or a notification and the app. */
+class OpenActivity : Activity() {
+    override fun onCreate(saved: Bundle?) {
+        super.onCreate(saved)
+        Surfaces.show(this, intent.getStringExtra("route").orEmpty())
+        finish()
     }
 }
 
@@ -144,9 +160,16 @@ class ActionReceiver : BroadcastReceiver() {
     }
 }
 
-/** After a restart and an update the notifications of the notes kept in front have to be shown again. */
+/** After a restart and an update the notifications have to be shown again, and Android has forgotten the alarm too. If the
+ * clock or the time zone changes, the alarm moves with it. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) offMain { Surfaces.refresh(ctx) }
+        when (intent.action) {
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> offMain {
+                Reminders.forget(ctx)
+                Surfaces.refresh(ctx)
+            }
+            Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> offMain { Surfaces.refresh(ctx) }
+        }
     }
 }
