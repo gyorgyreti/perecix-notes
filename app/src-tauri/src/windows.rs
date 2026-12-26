@@ -380,16 +380,17 @@ pub fn new_near_cursor(app: &AppHandle, edge: f64) {
 /// Perecix Capture hides the notes for the moment of a picture. If it was stopped just then, they come back from here.
 #[cfg(windows)]
 fn show_missing(app: &AppHandle) {
-    let mut back = Vec::new();
-    for (id, s) in app.state::<AppState>().windows.map.lock().iter_mut().filter(|(_, s)| s.shown) {
-        let Some(w) = window(app, id) else { continue };
+    let st = app.state::<AppState>();
+    let shown: Vec<String> = st.windows.map.lock().iter().filter(|(_, s)| s.shown).map(|(id, _)| id.clone()).collect();
+    for id in shown {
+        let Some(w) = window(app, &id) else { continue };
+        // The main thread answers this, and that may be waiting for the map just then: it must not be locked here.
         let missing = w.is_visible().is_ok_and(|v| !v);
-        if missing && s.missing {
-            back.push(w);
+        let was = st.windows.map.lock().get_mut(&id).filter(|s| s.shown).is_some_and(|s| std::mem::replace(&mut s.missing, missing));
+        if missing && was {
+            native::show(&w);
         }
-        s.missing = missing;
     }
-    back.iter().for_each(native::show);
 }
 
 /// While Perecix Capture records a video without the notes, they are on the screen, but not in what is recorded of it.
