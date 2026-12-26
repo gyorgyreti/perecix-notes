@@ -70,8 +70,8 @@ the same notes until you have moved over on every computer.
 ## Using it
 
 **The tab:** a small tab sits at the edge of the screen. Mouse over it: a new note, hiding or showing all the notes, the
-click-through mode, and the pencil that opens the main window. Drag it to any edge of any screen; the tabs of the other
-Perecix apps are never covered, it stays beside them. Right-click on it, or the tray icon's menu, hides it.
+click-through mode, and the pencil that opens the main window. Drag it to any edge of any screen; it lands
+exactly where you see it while dragging, and the tabs of the other Perecix apps make room for it. Right-click on it, or the tray icon's menu, hides it.
 
 **On the note**
 

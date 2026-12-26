@@ -1,6 +1,5 @@
 import { mount } from 'svelte';
 import 'perecix-common/base.css';
-import TabStrip from 'perecix-common/TabStrip.svelte';
 import { startInfo } from './lib/info.svelte';
 import Main from './views/Main.svelte';
 import Note from './views/Note.svelte';
@@ -17,7 +16,6 @@ startInfo().then(async () => {
   else if (view === 'phone') mount((await import('./phone/Phone.svelte')).default, { target });
   else if (view === 'tab') mount(Tab, { target });
   else if (view === 'tab-panel') mount(TabPanel, { target });
-  else if (view === 'tab-strip') mount(TabStrip, { target });
   else mount(Main, { target, props: { route: rest.join('/') } });
 });
 
