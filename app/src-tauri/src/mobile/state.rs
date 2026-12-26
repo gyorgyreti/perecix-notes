@@ -5,6 +5,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 use std::time::Duration;
 
+use notes_core::remind::{epoch_ms, local_now};
+use notes_core::store::Change;
 use notes_core::{Note, Patch, Store};
 use parking_lot::Mutex;
 use serde::Serialize;
@@ -74,6 +76,8 @@ pub struct Surfaces {
     pub theme: String,
     pub handwriting: bool,
     pub signed_in: bool,
+    /// When the next reminder speaks, in milliseconds.
+    pub alarm: Option<i64>,
     pub notes: Vec<Surface>,
     pub texts: serde_json::Map<String, serde_json::Value>,
 }
@@ -85,6 +89,8 @@ pub struct Surface {
     pub color: String,
     pub font_size: i32,
     pub pinned: bool,
+    /// Its reminder speaks since then, in milliseconds.
+    pub due: Option<i64>,
 }
 
 impl AppState {
@@ -123,6 +129,15 @@ impl AppState {
                 // Do not redraw the widgets at every keystroke while typing.
                 tokio::time::sleep(Duration::from_millis(400)).await;
                 let _ = app.notes_mobile().refresh().await;
+            }
+        });
+        // While the app is open. In the background the system's alarm does it (`Reminders.kt`).
+        tauri::async_runtime::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                if self.foreground() {
+                    tick();
+                }
             }
         });
     }
@@ -169,6 +184,17 @@ pub fn notes_changed(host: &Host, _ids: Vec<String>) {
 pub fn update_note(id: &str, patch: &Patch) {
     let st = get();
     let change = st.store.lock().update(id, patch);
+    told(id, change);
+}
+
+/// The ✓: this note is done, or if its reminder repeats, this time of it.
+pub fn finish_note(id: &str) {
+    let change = get().store.lock().finish(id);
+    told(id, change);
+}
+
+fn told(id: &str, change: Change) {
+    let st = get();
     if change.synced {
         st.sync.local_changed();
     }
@@ -191,6 +217,30 @@ pub fn delete_note(id: &str) {
     if gone {
         st.sync.local_changed();
         notes_changed(&Host, vec![id.into()]);
+    }
+}
+
+pub fn restore_note(id: &str) {
+    let st = get();
+    let back = st.store.lock().restore(id);
+    if back {
+        st.sync.local_changed();
+        notes_changed(&Host, vec![id.into()]);
+    }
+}
+
+pub fn purge_notes(ids: &[String]) {
+    let st = get();
+    st.store.lock().purge(ids);
+    st.sync.local_changed();
+    notes_changed(&Host, Vec::new());
+}
+
+/// Whose reminder's time has come?
+fn tick() {
+    let ids = get().store.lock().tick(local_now());
+    if !ids.is_empty() {
+        notes_changed(&Host, ids);
     }
 }
 
@@ -226,10 +276,17 @@ fn prune_pinned() {
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub fn surfaces() -> Surfaces {
     let st = get();
+    tick();
     let s = st.settings.lock().clone();
-    let notes = st.store.lock().notes().iter().rev().filter(|n| !n.done).map(|n| Surface { id: n.id.clone(), text: n.text.clone(), color: n.color.clone(), font_size: n.font_size, pinned: s.pinned.contains(&n.id) }).collect();
+    let mut open: Vec<Note> = st.store.lock().notes().iter().rev().filter(|n| !n.done).cloned().collect();
+    open.sort_by_key(|n| !n.due);
+    let time = |n: &Note| n.remind.as_ref().and_then(|r| r.time()).map(epoch_ms);
+    let alarm = open.iter().filter(|n| !n.due).filter_map(time).min();
+    let notes = open.into_iter().map(|n| Surface { due: time(&n).filter(|_| n.due), pinned: s.pinned.contains(&n.id), id: n.id, text: n.text, color: n.color, font_size: n.font_size }).collect();
     let texts = [
         ("done", st.tr("phone_done")),
+        ("later", st.tr("phone_later")),
+        ("reminders", st.tr("phone_reminders")),
         ("take_down", st.tr("phone_take_down")),
         ("kept", st.tr("phone_kept")),
         ("empty", st.tr("phone_empty")),
@@ -243,6 +300,7 @@ pub fn surfaces() -> Surfaces {
         theme: s.theme,
         handwriting: s.handwriting,
         signed_in: st.sync.status().signed_in,
+        alarm,
         notes,
         texts: texts.into_iter().map(|(k, v)| (k.to_string(), v.into())).collect(),
     }

@@ -29,7 +29,15 @@ pub extern "system" fn Java_hu_perecix_notes_mobile_Core_surfaces(env: JNIEnv, _
 #[no_mangle]
 pub extern "system" fn Java_hu_perecix_notes_mobile_Core_finish(mut env: JNIEnv, _: JClass, id: JString) {
     let id = text(&mut env, &id);
-    state::update_note(&id, &Patch { done: Some(true), visible: Some(false), ..Patch::default() });
+    state::finish_note(&id);
+}
+
+/// A note from a text shared by another app; the answer is its identifier.
+#[no_mangle]
+pub extern "system" fn Java_hu_perecix_notes_mobile_Core_share(mut env: JNIEnv, _: JClass, shared: JString) -> jstring {
+    let shared = text(&mut env, &shared);
+    let n = state::create_note(&Patch { text: Some(shared), ..Patch::default() });
+    env.new_string(n.id).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
 }
 
 #[no_mangle]

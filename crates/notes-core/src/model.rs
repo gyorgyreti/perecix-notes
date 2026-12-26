@@ -2,14 +2,21 @@
 //! way both programs can read the saved files and the `postit.json` on Drive.
 
 use rand::Rng;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Map, Value};
+
+use crate::remind::Remind;
 
 pub const PALETTE: [&str; 6] = ["#fff799", "#ffb8d9", "#c2f5b5", "#b3dcff", "#ffd08a", "#dcc2ff"];
 pub const DEFAULT_W: i32 = 260;
 pub const DEFAULT_H: i32 = 240;
+/// A folded note is this high.
+pub const FOLDED_H: i32 = 40;
+/// The types of a note; the standard one is "". A type of a later version is kept, and shown as a standard one.
+pub const LIST: &str = "list";
+pub const TIME: &str = "time";
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Note {
     pub id: String,
     pub text: String,
@@ -30,6 +37,20 @@ pub struct Note {
     pub look_updated: f64,
     /// Who changed it last (Google account).
     pub by: String,
+    /// From here on they are not in the notes' file, `extras` holds them.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remind: Option<Remind>,
+    #[serde(skip_serializing_if = "is_false")]
+    pub folded: bool,
+    /// Its reminder's time has come, and it has not been answered yet.
+    #[serde(skip_serializing_if = "is_false")]
+    pub due: bool,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 impl Default for Note {
@@ -51,6 +72,10 @@ impl Default for Note {
             updated: 0.0,
             look_updated: 0.0,
             by: String::new(),
+            kind: String::new(),
+            remind: None,
+            folded: false,
+            due: false,
         }
     }
 }
@@ -61,6 +86,10 @@ pub struct Patch {
     pub text: Option<String>,
     pub done: Option<bool>,
     pub visible: Option<bool>,
+    pub kind: Option<String>,
+    /// `Some(None)` takes the reminder away.
+    pub remind: Option<Option<Remind>>,
+    pub folded: Option<bool>,
     pub look: Look,
 }
 
@@ -161,6 +190,12 @@ impl Patch {
             text: o.get("text").and_then(Value::as_str).map(String::from),
             done: o.get("done").and_then(Value::as_bool),
             visible: o.get("visible").and_then(Value::as_bool),
+            kind: o.get("kind").and_then(Value::as_str).map(String::from),
+            remind: match o.get("remind") {
+                Some(Value::Null) => Some(None),
+                v => v.and_then(Remind::clean).map(Some),
+            },
+            folded: o.get("folded").and_then(Value::as_bool),
             look: Look::clean(o),
         }
     }
@@ -175,11 +210,33 @@ impl Patch {
         }
         n.done = self.done.unwrap_or(n.done);
         n.visible = self.visible.unwrap_or(n.visible);
+        if let Some(k) = &self.kind {
+            n.kind = k.clone();
+        }
+        if let Some(r) = &self.remind {
+            n.remind = r.clone();
+        }
+        n.folded = self.folded.unwrap_or(n.folded);
         self.look.apply(n);
     }
 }
 
 impl Note {
+    /// Without what `extras` holds.
+    pub fn plain(&self) -> Self {
+        Self { kind: String::new(), remind: None, folded: false, due: false, ..self.clone() }
+    }
+
+    /// Whether only its header is to be seen. While its reminder speaks, all of it is.
+    pub fn is_flat(&self) -> bool {
+        self.folded && !self.due
+    }
+
+    /// The paper's height as it is seen now.
+    pub fn height(&self) -> i32 {
+        if self.is_flat() { FOLDED_H } else { self.h }
+    }
+
     /// Reads a saved note; what is missing or wrong gets its default value.
     pub fn from_value(v: &Value) -> Option<Self> {
         let o = v.as_object()?;

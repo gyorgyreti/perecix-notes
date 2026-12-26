@@ -8,7 +8,9 @@ use serde_json::{json, Value};
 use crate::arrange::{arrange, MODES};
 use crate::geometry::*;
 use crate::legacy::{self, Live};
+use crate::extras;
 use crate::model::*;
+use crate::remind::{parse_time, Remind};
 use crate::resume::ResumeDetector;
 use crate::store::{file_names, read_notes, Store};
 use crate::sync::*;
@@ -192,6 +194,11 @@ impl Pc {
     fn sync(&self, d: &FakeDrive) -> Outcome {
         futures::executor::block_on(sync_once(&d, &self.store, &self.dirty, "pc")).unwrap()
     }
+    /// A round of this version: the extras, then the notes. The older ones do only the second half, and it is the same as ours.
+    fn sync_all(&self, d: &FakeDrive, x: &FakeDrive) {
+        futures::executor::block_on(sync_extras(&x, &self.store)).unwrap();
+        self.sync(d);
+    }
     fn create(&self, v: Value) -> String {
         self.dirty.store(true, Ordering::SeqCst);
         self.store.lock().create(&p(v)).id
@@ -324,6 +331,184 @@ fn invalid_remote_entries_and_old_tombstones() {
     assert!(merge(&Notes::new(), &old, now()).0.is_empty());
 }
 
+// --- what the older versions don't know ---
+
+#[test]
+fn extras_get_over_and_an_older_version_does_no_harm() {
+    let (d, x) = (FakeDrive::default(), FakeDrive::default());
+    let (a, b, old) = (Pc::new(), Pc::new(), Pc::new());
+    let id = a.create(json!({"text":"Shopping\n☐ Milk","kind":"list"}));
+    let everybody = || {
+        for _ in 0..2 {
+            a.sync_all(&d, &x);
+            old.sync(&d);
+            b.sync_all(&d, &x);
+        }
+    };
+    everybody();
+    assert_eq!(b.get(&id).unwrap().kind, LIST);
+    assert_eq!((old.get(&id).unwrap().kind.as_str(), old.get(&id).unwrap().text.as_str()), ("", "Shopping\n☐ Milk"));
+
+    // The older one writes the whole file again: the type, the reminder and the folding stay.
+    b.update(&id, json!({"folded":true,"remind":{"at":"2999-01-04T19:00","repeat":{"unit":"week"}}}));
+    old.update(&id, json!({"text":"Shopping\n☑ Milk\nBread","color":"#b3dcff"}));
+    everybody();
+    for n in [a.get(&id).unwrap(), b.get(&id).unwrap()] {
+        assert_eq!((n.kind.as_str(), n.folded, n.text.as_str(), n.color.as_str()), (LIST, true, "Shopping\n☑ Milk\nBread", "#b3dcff"));
+        assert_eq!(n.remind.unwrap().repeat.unwrap().from, "2999-01-04T19:00");
+    }
+
+    // Each field on its own: two changes at the same time are both kept.
+    a.update(&id, json!({"folded":false}));
+    b.update(&id, json!({"remind":null}));
+    everybody();
+    for n in [a.get(&id).unwrap(), b.get(&id).unwrap()] {
+        assert!(!n.folded && n.remind.is_none() && n.kind == LIST);
+    }
+
+    // Into the trash: the older one sees that it is gone, the others can bring it back.
+    a.delete(&id);
+    everybody();
+    assert!(old.get(&id).is_none() && b.get(&id).is_none());
+    assert_eq!(b.store.lock().trash()[0].note.text, "Shopping\n☑ Milk\nBread");
+    tick();
+    assert!(b.store.lock().restore(&id));
+    b.dirty.store(true, Ordering::SeqCst);
+    everybody();
+    for n in [a.get(&id).unwrap(), b.get(&id).unwrap(), old.get(&id).unwrap()] {
+        assert_eq!((n.text.as_str(), n.color.as_str()), ("Shopping\n☑ Milk\nBread", "#b3dcff"));
+    }
+    assert!(a.get(&id).unwrap().kind == LIST && a.store.lock().trash().is_empty());
+
+    // Edited on the older one after it was deleted here: it lives, and is not in the trash too.
+    a.delete(&id);
+    old.update(&id, json!({"text":"Still needed"}));
+    everybody();
+    assert!(a.get(&id).unwrap().text == "Still needed" && a.store.lock().trash().is_empty());
+
+    // For good, everywhere.
+    a.delete(&id);
+    everybody();
+    tick();
+    b.store.lock().purge(&[id.clone()]);
+    everybody();
+    assert!(a.store.lock().trash().is_empty() && !String::from_utf8_lossy(&x.files.lock()[0].2).contains("Still needed"));
+
+    // No traffic when idle.
+    let n = || [&d, &x].map(|d| (d.uploads.load(Ordering::SeqCst), d.downloads.load(Ordering::SeqCst)));
+    let before = n();
+    a.sync_all(&d, &x);
+    b.sync_all(&d, &x);
+    assert_eq!(n(), before);
+}
+
+#[test]
+fn an_older_version_in_the_same_folder_does_no_harm() {
+    let t = tempfile::tempdir().unwrap();
+    let mut s = Store::open(t.path());
+    let id = s.create(&p(json!({"text":"Call","kind":"time","remind":{"at":"2999-01-01T09:00"}}))).id;
+    let gone = s.create(&p(json!({"text":"Old"}))).id;
+    s.delete(&gone);
+    let file = t.path().join("notes.json");
+    let mut raw: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    assert!(raw[0].get("kind").is_none() && raw[0].get("remind").is_none(), "the older one's file is as it was");
+    raw[0]["text"] = json!("Call her");
+    std::fs::write(&file, raw.to_string()).unwrap();
+    let s = Store::open(t.path());
+    let n = s.get(&id).unwrap();
+    assert_eq!((n.text.as_str(), n.kind.as_str(), n.remind.as_ref().unwrap().at.as_str()), ("Call her", TIME, "2999-01-01T09:00"));
+    assert_eq!(s.trash()[0].note.text, "Old");
+}
+
+#[test]
+fn a_failed_upload_of_the_extras_is_tried_again() {
+    let (d, x) = (FakeDrive::default(), FakeDrive::default());
+    let (a, b) = (Pc::new(), Pc::new());
+    let id = a.create(json!({"text":"x","kind":"list"}));
+    x.fail_upload.store(true, Ordering::SeqCst);
+    assert!(futures::executor::block_on(sync_extras(&&x, &a.store)).is_err());
+    x.fail_upload.store(false, Ordering::SeqCst);
+    a.sync_all(&d, &x);
+    b.sync_all(&d, &x);
+    assert_eq!(b.get(&id).unwrap().kind, LIST);
+}
+
+#[test]
+fn unknown_fields_are_kept_and_the_trash_empties_itself() {
+    let doc = json!({"format":2,"notes":{
+        "aa":{"kind":{"v":"list","t":now()},"later":{"v":[1],"t":5}},
+        "bb":{"trash":{"v":{"text":"old","updated":1},"t":now() - 31.0 * 86400.0},"kind":{"v":"list","t":now()}},
+        "cc":{"kind":{"v":"list","t":now() - 91.0 * 86400.0}},
+        "dd":{"kind":{"v":"list","t":1}}, "zz":{"kind":{"v":"list","t":1}}, "ee":"wrong"}});
+    let mut x = extras::parse(doc.to_string().as_bytes());
+    extras::prune(&mut x, &["dd"].into(), now());
+    assert_eq!(x.keys().collect::<Vec<_>>(), ["aa", "bb", "dd"]);
+    assert_eq!(x["aa"]["later"].v, json!([1]));
+    assert!(x["bb"].len() == 1 && x["bb"]["trash"].v.is_null());
+    assert_eq!(extras::parse(&extras::build(&x)), x);
+}
+
+#[test]
+fn an_empty_note_is_not_put_in_the_trash() {
+    let t = tempfile::tempdir().unwrap();
+    let mut s = Store::open(t.path());
+    let id = s.create(&p(json!({"text":" "}))).id;
+    assert!(s.delete(&id) && s.trash().is_empty());
+}
+
+// --- reminders ---
+
+#[test]
+fn repeated_reminders() {
+    let next = |at: &str, repeat: Value, now: &str| Remind::clean(&json!({"at":at,"repeat":repeat})).unwrap().next(parse_time(now).unwrap()).map(|r| r.at);
+    let is = |s: &str| Some(s.to_string());
+    assert_eq!(next("2026-12-28T09:00", Value::Null, "2026-12-28T09:00"), None);
+    assert_eq!(next("2026-12-28T09:00", json!({"unit":"day"}), "2026-12-28T09:00"), is("2026-12-29T09:00"));
+    assert_eq!(next("2026-12-28T09:00", json!({"unit":"day","every":3}), "2027-01-01T08:00"), is("2027-01-03T09:00"));
+    assert_eq!(next("2026-12-28T09:00", json!({"unit":"day"}), "2027-01-05T08:59"), is("2027-01-05T09:00"), "the ones missed are not made up for");
+    assert_eq!(next("2027-01-01T09:00", json!({"unit":"weekday"}), "2027-01-01T09:05"), is("2027-01-04T09:00"), "Friday, then Monday");
+    assert_eq!(next("2026-12-28T19:00", json!({"unit":"week","every":2}), "2026-12-28T19:01"), is("2027-01-11T19:00"));
+    assert_eq!(next("2027-01-31T08:00", json!({"unit":"month"}), "2027-01-31T08:00"), is("2027-02-28T08:00"));
+    assert_eq!(next("2027-02-28T08:00", json!({"unit":"month","from":"2027-01-31T08:00"}), "2027-02-28T08:00"), is("2027-03-31T08:00"));
+    assert_eq!(next("2028-02-29T08:00", json!({"unit":"year"}), "2028-02-29T08:00"), is("2029-02-28T08:00"));
+    assert!(Remind::clean(&json!({"at":"tomorrow"})).is_none() && Remind::clean(&json!({"at":"2026-02-30T09:00"})).is_none());
+    assert!(Remind::clean(&json!({"at":"2026-12-28T09:00","repeat":{"unit":"hour"}})).unwrap().repeat.is_none());
+}
+
+#[test]
+fn a_reminder_speaks_until_it_is_answered() {
+    let t = tempfile::tempdir().unwrap();
+    let mut s = Store::open(t.path());
+    let at = |s: &str| parse_time(s).unwrap();
+    let id = s.create(&p(json!({"text":"Bins","kind":"time","folded":true,"remind":{"at":"2999-01-01T19:00","repeat":{"unit":"week"}}}))).id;
+    assert!(s.tick(at("2999-01-01T18:59")).is_empty() && s.get(&id).unwrap().is_flat());
+    assert_eq!(s.tick(at("2999-01-01T19:00")), [id.clone()]);
+    assert!(s.tick(at("2999-01-01T19:01")).is_empty(), "it is told once");
+    assert!(s.get(&id).unwrap().due && !s.get(&id).unwrap().is_flat());
+
+    // "Later": it is silent until then, and the repetition does not move.
+    s.update(&id, &p(json!({"remind":{"at":"2020-01-06T19:00","repeat":{"unit":"week","from":"2020-01-06T19:00"},"later":"2999-01-01T20:00"}})));
+    assert!(!s.get(&id).unwrap().due);
+    s.update(&id, &p(json!({"remind":{"at":"2020-01-06T19:00","repeat":{"unit":"week","from":"2020-01-06T19:00"}}})));
+    assert!(s.get(&id).unwrap().due);
+    assert!(s.finish(&id).synced);
+    let n = s.get(&id).unwrap();
+    let r = n.remind.clone().unwrap();
+    assert!(!n.done && !n.due && r.later.is_none() && r.at.ends_with("T19:00") && parse_time(&r.at).unwrap() > crate::remind::local_now());
+    // Not being reminded of it, the ✓ is the end of all of it.
+    s.finish(&id);
+    assert!(s.get(&id).unwrap().done);
+
+    let once = s.create(&p(json!({"text":"Once","remind":{"at":"2020-01-01T09:00"}}))).id;
+    assert!(s.get(&once).unwrap().due);
+    s.finish(&once);
+    let n = s.get(&once).unwrap();
+    assert!(n.done && !n.visible && !n.due);
+    s.update(&once, &p(json!({"done":false,"visible":true})));
+    let n = s.get(&once).unwrap();
+    assert!(n.remind.is_none() && !n.due, "brought back, it does not speak at once");
+}
+
 // --- geometria ---
 
 fn screens() -> Vec<Screen> {
@@ -371,6 +556,23 @@ fn hit_only_on_paper() {
     assert!(hit(&n, 200.0, 70.0), "the corner that sticks out belongs to the paper");
     let flat = Note { rotation: 0.0, ..n };
     assert!(hit(&flat, 305.0, 305.0) && !hit(&flat, 305.0, 200.0) && !hit(&flat, 95.0, 200.0));
+}
+
+#[test]
+fn folding_keeps_the_header_in_its_place() {
+    for rotation in [0.0, 4.0, -30.0, 90.0] {
+        let whole = Note { x: Some(100), y: Some(200), w: 260, h: 240, rotation, ..Note::default() };
+        let flat = Note { folded: true, ..whole.clone() };
+        let top = |n: &Note| {
+            let ((cx, cy), (dx, dy)) = (center(n), rotate(0.0, -n.height() as f64 / 2.0, n.rotation));
+            (cx + dx, cy + dy)
+        };
+        let (a, b) = (top(&whole), top(&flat));
+        assert!((a.0 - b.0).abs() < 0.01 && (a.1 - b.1).abs() < 0.01);
+        let r = window_rect(&flat);
+        assert_eq!(note_pos(&flat, r.x, r.y), (100, 200), "unfolded, it is where it was");
+        assert!(hit(&flat, center(&flat).0, center(&flat).1) && !hit(&flat, center(&whole).0, center(&whole).1));
+    }
 }
 
 #[test]

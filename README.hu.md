@@ -39,8 +39,11 @@ megmarad.
    telepíthet-e a böngésző alkalmazást: ezt engedélyezni kell.
 2. Jelentkezz be azzal a Google-fiókkal, amelyet a gépeden is használsz, vagy kezdd Google nélkül.
 
-- **Tábla:** koppintásra írhatsz a cetlire, a ✓ kipipálja, hosszú nyomásra jön a szín, a betűméret, a dőlés és a törlés.
+- **Tábla:** koppintásra írhatsz a cetlire, a ✓ kipipálja, hosszú nyomásra jön a típus, a szín, a
+  betűméret, a dőlés, az összecsukás és a törlés.
 - **A kezdőképernyőn:** egy cetli a saját alakjában, vagy az összes görgethető listában. A ✓ ott is működik.
+- **Emlékeztető:** percre pontosan jön egy értesítés, rajta **Kész** és **Később** gombbal, akkor is, ha az app nem fut.
+- **Megosztás más appból:** bármelyik appban oszd meg a szöveget vagy a linket, válaszd az **Új cetli**t, és már cetli is.
 - **Elöl tartom:** a cetli értesítésként kint marad, a zárolt képernyőn is olvashatóan. A **Leveszem** gomb veszi le.
 - **Szinkron:** amíg az app nyitva van, másodpercek alatt átér; a widgetek legalább 15 percenként frissülnek, ezt az
   Android korlátozza. Net nélkül is lehet írni, a változás később megy fel.
@@ -77,9 +80,24 @@ pontosan ott marad, ahol húzás közben látod, a többi Perecix app füle pedi
 - Mozgatás: fogd meg bárhol, és húzd. Írás: kattints rá. Kilépés az írásból: Esc vagy kattintás máshova. Minden
   magától mentődik.
 - Átméretezés: a felhajtott jobb alsó sarokkal. Forgatás: görgetés a fejlécen (Shifttel finomabban).
-- `+` új cetli mellé, `✓` kész (kizöldül és eltűnik, a főablak **Kész** oldaláról visszahozható), `×` elrejtés
-  (az üres cetlit végleg törli).
-- Jobb klikk: szín, forgatás, átlátszóság, betűméret, mindig felül, elrejtés, törlés.
+- `✓` kész (kizöldül és eltűnik, a főablak **Kész** oldaláról visszahozható), `×` elrejtés (az üres cetlit végleg törli).
+- Összecsukás egy sorba: dupla kattintás a fejlécen; ugyanez nyitja ki.
+- Jobb klikk: típus, emlékeztető, szín, forgatás, átlátszóság, betűméret, mindig felül, összecsukás, elrejtés, törlés.
+
+**Típusok:** az üres cetli megkérdezi, mi legyen. Ha egyszerűen írni kezdesz, standard lesz. A típus később is
+megváltoztatható, a szöveg megmarad.
+
+- **Standard:** szöveg.
+- **Lista:** pipálható elemek, például bevásárláshoz. Enterre jön a következő, a bal oldali pontokkal áthúzható, az `×`
+  törli. A kipipált elem elszürkül, és a helyén marad.
+- **Időpont:** amire egy adott napon és órában emlékeztetni kell, egyszer vagy ismétlődve (naponta, hétköznap, hetente,
+  havonta, évente, vagy például 2 hetente).
+
+**Emlékeztető** bármelyik típusú cetlire tehető. Amikor eljön az ideje, a cetli előjön, összecsukva vagy elrejtve is, és
+felül marad, amíg a **Kész** vagy a **Később** gombra nem kattintasz; a Későbbnél megadod, mennyi idő múlva vagy pontosan
+mikor szóljon. Az idő mindig a helyi óra szerint értendő.
+
+**Kuka:** a törölt cetli 30 napig a főablak **Kuka** oldalán marad, onnan visszahozható.
 
 **A főablakban** (kattintás a tálcaikonra vagy a Dockra, vagy a program újbóli indítása): az összes cetli (az elrejtett
 halványan) és a kész cetlik, keresés, a megjelenés beállítása, és a **Rendezés**: rács, szín szerint, lépcsőzetes, jobb oldali oszlop, felső sor,
@@ -104,7 +122,7 @@ program már lefoglalta. Ctrl+Alt kombináció szándékosan nincs: magyar bille
 
 ## Szinkron Google-fiókkal
 
-**Beállítások → Szinkron → Bejelentkezés Google-lel.** A cetlik szövege, „kész” állapota, színe, mérete, forgatása,
+**Beállítások → Szinkron → Bejelentkezés Google-lel.** A cetlik szövege, típusa, emlékeztetője, „kész” állapota, színe, mérete, forgatása,
 betűmérete, átlátszósága és „mindig felül” beállítása közös a gépeid között. A **hely** és a láthatóság gépenként
 külön marad.
 
@@ -112,6 +130,8 @@ külön marad.
   Drive-odból (`drive.appdata` jogosultság).
 - Ha ugyanazt a cetlit két gépen is módosítod, a későbbi változat marad meg; a szöveg és a megjelenés külön
   szinkronizálódik. A törlésre 90 napig emlékszik.
+- A típus, az emlékeztető, az összecsukás és a kuka külön fájlban van (`notes-extras.json`), így az 1.3 előtti verziójú
+  gép vagy telefon sem rontja el. A lista ott ☐ és ☑ jeles szövegként látszik.
 - Helyi módosítás után kb. 1 másodpercen belül feltölt, és 10 másodpercenként megnézi, változott-e a Drive-on lévő
   fájl (változás után egy ideig sűrűbben).
 - A bejelentkezés a rendszer kulcstárába kerül. Kijelentkezéskor csak erről a gépről törlődik; teljes visszavonás:
@@ -131,6 +151,7 @@ npm run check                 # a felület ellenőrzése
 npm run build && cargo test   # tesztek
 cargo build -p perecix-notes --features drive,tauri/custom-protocol
 python3 app/test/drive.py target/debug/perecix-notes   # a valódi app füle, saját cetlikkel
+python3 app/test/notes.py target/debug/perecix-notes   # a listái, emlékeztetői, az összecsukás és a kuka
 npx tauri build               # telepítő
 ```
 

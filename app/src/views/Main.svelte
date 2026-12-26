@@ -1,20 +1,23 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, on, errText, ARRANGE, type Note, type SyncStatus, type UpdateInfo } from '../lib/api';
+  import { api, on, errText, ARRANGE, type Note, type SyncStatus, type Trashed, type UpdateInfo } from '../lib/api';
   import { app, t } from '../lib/info.svelte';
   import Icon from '../lib/Icon.svelte';
   import Logo from '../lib/Logo.svelte';
   import Card from './Card.svelte';
+  import TrashCard from '../lib/TrashCard.svelte';
   import Settings from './Settings.svelte';
 
   let { route = '' }: { route?: string } = $props();
 
-  type View = 'notes' | 'done';
+  type View = 'notes' | 'done' | 'trash';
   let view = $state<string>('');
   $effect.pre(() => {
     view ||= route || 'notes';
   });
   let notes = $state<Note[]>([]);
+  let trash = $state<Trashed[]>([]);
+  let emptying = $state(false);
   let sync = $state<SyncStatus | null>(null);
   let update = $state<UpdateInfo | null>(null);
   let later = $state(false);
@@ -23,23 +26,25 @@
   let query = $state('');
   let focusId = $state('');
 
-  const lists = $derived({
+  const lists = $derived<Record<View, Note[]>>({
     notes: notes.filter((n) => !n.done), // the hidden ones stay here too, faded
     done: notes.filter((n) => n.done).sort((a, b) => b.updated - a.updated),
+    trash,
   });
   const inSettings = $derived(view.startsWith('settings'));
   const shown = $derived(inSettings ? [] : lists[view as View].filter((n) => n.text.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())));
-  const NAV: { id: View; icon: 'note' | 'check' }[] = [
+  const NAV: { id: View; icon: 'note' | 'check' | 'trash' }[] = [
     { id: 'notes', icon: 'note' },
     { id: 'done', icon: 'check' },
+    { id: 'trash', icon: 'trash' },
   ];
-  const EMPTY = { notes: 'emptyNotes', done: 'emptyDone' } as const;
+  const EMPTY = { notes: 'emptyNotes', done: 'emptyDone', trash: 'emptyTrash' } as const;
 
   const syncText = $derived(
     !sync || (!sync.signed_in && !sync.need_relogin) ? t('syncOff') : sync.need_relogin || sync.error ? t('syncProblem') : sync.last_sync ? t('synced') : t('syncing'),
   );
 
-  const load = async () => (notes = await api.notes());
+  const load = async () => ([notes, trash] = await Promise.all([api.notes(), api.trash()]));
 
   async function add() {
     view = 'notes';
@@ -47,6 +52,10 @@
     const n = await api.create();
     focusId = n.id;
     await load();
+  }
+  async function emptyTrash() {
+    emptying = false;
+    await api.purge(trash.map((n) => n.id));
   }
   async function install() {
     updateError = '';
@@ -80,7 +89,7 @@
   <nav aria-label={t('views')}>
     <div class="brand"><Logo /></div>
     {#each NAV as n}
-      <button class="nav" class:active={view === n.id} aria-current={view === n.id ? 'page' : undefined} onclick={() => (view = n.id)}>
+      <button class="nav" class:active={view === n.id} aria-current={view === n.id ? 'page' : undefined} onclick={() => ((view = n.id), (emptying = false))}>
         <Icon name={n.icon} />{t(n.id)}<span>{lists[n.id].length || ''}</span>
       </button>
     {/each}
@@ -122,9 +131,20 @@
         <input class="input" type="search" placeholder={t('search')} aria-label={t('search')} bind:value={query} />
       </div>
       {#if app.info.hidden_all}<p class="hint">{t('hiddenAllBar')}</p>{/if}
+      {#if view === 'trash' && trash.length}
+        <div class="trash">
+          <span>{t(emptying ? 'askEmpty' : 'trashHint')}</span>
+          {#if emptying}
+            <button class="btn small" onclick={() => (emptying = false)}>{t('cancel')}</button>
+            <button class="btn small danger" onclick={emptyTrash}>{t('forGood')}</button>
+          {:else}
+            <button class="btn small" onclick={() => (emptying = true)}>{t('emptyIt')}</button>
+          {/if}
+        </div>
+      {/if}
       <div class="cards">
         {#each shown as n (n.id)}
-          <Card note={n} focus={n.id === focusId} />
+          {#if view === 'trash'}<TrashCard note={n as Trashed} />{:else}<Card note={n} focus={n.id === focusId} />{/if}
         {:else}
           <p class="empty">{t(query.trim() ? 'noMatch' : EMPTY[view as View])}</p>
         {/each}
@@ -243,6 +263,16 @@
   .hint {
     margin: -6px 0 16px;
     color: var(--muted);
+  }
+  .trash {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: -4px 0 16px;
+    color: var(--muted);
+  }
+  .trash span {
+    flex: 1;
   }
   .cards {
     display: grid;

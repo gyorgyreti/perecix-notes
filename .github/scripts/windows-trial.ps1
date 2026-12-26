@@ -19,6 +19,7 @@ public static class W {
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, int d, IntPtr e);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, IntPtr e);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   public static List<IntPtr> Of(uint pid) {
@@ -122,10 +123,15 @@ MoveTo ($q.L + 4) ($q.T + 4); Start-Sleep -Milliseconds 400
 if (-not ([W]::GetWindowLong($h, -20) -band 0x20)) { Fail "the empty part next to the paper catches the click" }
 MoveTo ($q.L + 150) ($q.T + 150); Start-Sleep -Milliseconds 400
 if ([W]::GetWindowLong($h, -20) -band 0x20) { Fail "the paper can't be clicked" }
-# The "+" button opens a new note, and it can be written at once.
+# The hotkey opens a new note, and it can be written at once.
 $count = @(Notes).Count
-MoveTo ($q.L + 46) ($q.T + 43); Start-Sleep -Milliseconds 400
-Down; Up; Start-Sleep 4
+MoveTo 700 500; Start-Sleep -Milliseconds 400
+$codes = (Get-Content "$data\settings.json" -Raw | ConvertFrom-Json).hotkey_new -split "\+" | ForEach-Object {
+  if ($_ -eq "win") { 0x5B } elseif ($_ -eq "shift") { 0x10 } elseif ($_ -eq "alt") { 0x12 } elseif ($_ -eq "ctrl") { 0x11 } elseif ($_ -match "^f(\d+)$") { 0x6F + $Matches[1] } else { [int][char]$_.ToUpper() }
+}
+foreach ($c in $codes) { [W]::keybd_event($c, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 40 }
+foreach ($c in $codes) { [W]::keybd_event($c, 0, 2, [IntPtr]::Zero) }
+Start-Sleep 4
 [Windows.Forms.SendKeys]::SendWait("second note")
 if (-not (Until 6 { @(Notes).Count -eq $count + 1 -and (Notes).text -contains "second note" })) { Fail "the new note did not open for writing ($(@(Notes).Count) notes)" }
 Shot "4-new-note"

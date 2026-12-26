@@ -92,9 +92,21 @@ pub fn rotate(x: f64, y: f64, deg: f64) -> (f64, f64) {
     (x * c - y * s, x * s + y * c)
 }
 
-/// The note's place; if it has none yet, the main screen's top right part, shifted by `index`.
+/// From the centre of the whole paper to the centre of what is seen of it: the header of a folded one stays in its place.
+fn fold_shift(n: &Note) -> (f64, f64) {
+    rotate(0.0, (n.height() - n.h) as f64 / 2.0, n.rotation)
+}
+
+/// The centre of the paper as it is seen now.
 pub fn center(n: &Note) -> (f64, f64) {
-    (n.x.unwrap_or(0) as f64 + n.w as f64 / 2.0, n.y.unwrap_or(0) as f64 + n.h as f64 / 2.0)
+    let (dx, dy) = fold_shift(n);
+    (n.x.unwrap_or(0) as f64 + n.w as f64 / 2.0 + dx, n.y.unwrap_or(0) as f64 + n.h as f64 / 2.0 + dy)
+}
+
+/// The note's place, if the centre of what is seen of it is here.
+pub fn pos_of_center(n: &Note, cx: f64, cy: f64) -> (i32, i32) {
+    let (dx, dy) = fold_shift(n);
+    ((cx - dx - n.w as f64 / 2.0).round() as i32, (cy - dy - n.h as f64 / 2.0).round() as i32)
 }
 
 /// The size of the window that holds the rotated paper with its shadow.
@@ -107,14 +119,14 @@ pub fn window_size(w: i32, h: i32, rotation: f64) -> (f64, f64) {
 /// The window's logical rectangle. The paper's centre is the window's centre.
 pub fn window_rect(n: &Note) -> Rect {
     let (cx, cy) = center(n);
-    let (w, h) = window_size(n.w, n.h, n.rotation);
+    let (w, h) = window_size(n.w, n.height(), n.rotation);
     Rect::new(cx - w / 2.0, cy - h / 2.0, w, h)
 }
 
 /// The note's place from its window's top left corner.
 pub fn note_pos(n: &Note, win_x: f64, win_y: f64) -> (i32, i32) {
-    let (w, h) = window_size(n.w, n.h, n.rotation);
-    ((win_x + w / 2.0 - n.w as f64 / 2.0).round() as i32, (win_y + h / 2.0 - n.h as f64 / 2.0).round() as i32)
+    let (w, h) = window_size(n.w, n.height(), n.rotation);
+    pos_of_center(n, win_x + w / 2.0, win_y + h / 2.0)
 }
 
 /// Whether the point is on the paper or the resizing corner. On the shadow and on the empty part next to the rotated
@@ -122,9 +134,9 @@ pub fn note_pos(n: &Note, win_x: f64, win_y: f64) -> (i32, i32) {
 pub fn hit(n: &Note, x: f64, y: f64) -> bool {
     let (cx, cy) = center(n);
     let (lx, ly) = rotate(x - cx, y - cy, -n.rotation);
-    let (lx, ly) = (lx + n.w as f64 / 2.0, ly + n.h as f64 / 2.0);
-    let (w, h) = (n.w as f64, n.h as f64);
-    Rect::new(0.0, 0.0, w, h).contains(lx, ly) || Rect::new(w - GRIP, h - GRIP, GRIP + GRIP_OUT, GRIP + GRIP_OUT).contains(lx, ly)
+    let (w, h) = (n.w as f64, n.height() as f64);
+    let (lx, ly) = (lx + w / 2.0, ly + h / 2.0);
+    Rect::new(0.0, 0.0, w, h).contains(lx, ly) || !n.is_flat() && Rect::new(w - GRIP, h - GRIP, GRIP + GRIP_OUT, GRIP + GRIP_OUT).contains(lx, ly)
 }
 
 /// Resizes so that the (rotated) top left corner stays in its place. The new place.
@@ -138,7 +150,7 @@ pub fn resize_keep_corner(n: &Note, w: i32, h: i32) -> (i32, i32) {
 /// Whether the middle of the header is visible on any screen (otherwise the note can't be grabbed).
 pub fn reachable(n: &Note, screens: &[Screen]) -> bool {
     let (cx, cy) = center(n);
-    let (hx, hy) = rotate(0.0, HEADER / 2.0 - n.h as f64 / 2.0, n.rotation);
+    let (hx, hy) = rotate(0.0, HEADER / 2.0 - n.height() as f64 / 2.0, n.rotation);
     screens.iter().any(|s| s.logical_work().contains(cx + hx, cy + hy))
 }
 

@@ -17,6 +17,11 @@
     search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l4.5 4.5',
     home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z',
     pin: 'M9 4h6l-1 6 3 3H7l3-3-1-6zM12 13v7',
+    list: 'M10 6h10M10 12h10M10 18h10M4 6l1.2 1.2L7.4 5M4 12l1.2 1.2L7.4 11M4 18l1.2 1.2L7.4 17',
+    clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
+    bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4',
+    repeat: 'M4 11a7 7 0 0 1 12-4l3 3M19 5v5h-5M20 13a7 7 0 0 1-12 4l-3-3M5 19v-5h5',
+    fold: 'M4 9h16M4 15h16M9 5l3-2 3 2M9 19l3 2 3-2',
     restore: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5',
   };
   let { name, size = 16 }: { name: keyof typeof paths; size?: number } = $props();

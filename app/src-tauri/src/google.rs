@@ -7,7 +7,8 @@ use std::time::{Duration, Instant};
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
-use notes_core::sync::{sync_once, Drive, RemoteFile, FILE_NAME};
+use notes_core::extras;
+use notes_core::sync::{sync_extras, sync_once, Drive, Outcome, RemoteFile, FILE_NAME};
 use parking_lot::Mutex;
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
@@ -373,7 +374,9 @@ async fn wait_for_code(app: &Host, listener: tokio::net::TcpListener, state: &st
 
 // --- Drive ---
 
+/// One file of the app's hidden folder.
 struct GoogleDrive {
+    name: &'static str,
     http: reqwest::Client,
     token: String,
 }
@@ -397,7 +400,7 @@ fn remote_file(v: &serde_json::Value) -> RemoteFile {
 impl GoogleDrive {
     async fn create(&self, body: Vec<u8>) -> Result<RemoteFile, Error> {
         let boundary = format!("perecix{}", random_urlsafe(12).replace(['-', '_'], "x"));
-        let meta = serde_json::json!({ "name": FILE_NAME, "parents": ["appDataFolder"], "mimeType": "application/json" });
+        let meta = serde_json::json!({ "name": self.name, "parents": ["appDataFolder"], "mimeType": "application/json" });
         let mut data = format!("--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{meta}\r\n--{boundary}\r\nContent-Type: application/json\r\n\r\n").into_bytes();
         data.extend(body);
         data.extend(format!("\r\n--{boundary}--\r\n").bytes());
@@ -410,7 +413,7 @@ impl Drive for GoogleDrive {
     type Error = Error;
 
     async fn list(&self) -> Result<Vec<RemoteFile>, Error> {
-        let q = format!("name='{FILE_NAME}' and trashed=false");
+        let q = format!("name='{}' and trashed=false", self.name);
         let r = self.http.get(FILES).query(&[("spaces", "appDataFolder"), ("orderBy", "createdTime"), ("q", &q), ("fields", "files(id,version)")]);
         let v: serde_json::Value = check(r.bearer_auth(&self.token)).await?.json().await?;
         Ok(v["files"].as_array().map(|a| a.iter().map(remote_file).collect()).unwrap_or_default())
@@ -457,6 +460,17 @@ async fn access_token(app: &Host) -> Result<String, Error> {
     Ok(tok.access_token)
 }
 
+async fn sync_files(app: &Host, token: &str, host: &str) -> Result<Outcome, Error> {
+    let st = app.st();
+    let file = |name| GoogleDrive { name, http: http(), token: token.into() };
+    let extras = sync_extras(&file(extras::FILE_NAME), &st.store).await?;
+    if !extras.refresh.is_empty() || extras.changed {
+        notes_changed(app, extras.refresh);
+    }
+    let notes = sync_once(&file(FILE_NAME), &st.store, &st.sync.dirty, host).await?;
+    Ok(Outcome { changed: extras.changed || notes.changed, refresh: notes.refresh })
+}
+
 /// One round of syncing; the answer: whether anything changed, here or on Drive.
 pub async fn run_once(app: &Host) -> Result<bool, Error> {
     let st = app.st();
@@ -466,13 +480,13 @@ pub async fn run_once(app: &Host) -> Result<bool, Error> {
     }
     let host = app.device_name();
     let token = access_token(app).await?;
-    let out = match sync_once(&GoogleDrive { http: http(), token }, &st.store, &st.sync.dirty, &host).await {
+    let out = match sync_files(app, &token, &host).await {
         Err(Error::Http(401)) => {
             // Access expired early: we ask for a new one once.
             *st.sync.access.lock() = None;
             st.sync.dirty.store(true, Ordering::SeqCst);
             let token = access_token(app).await?;
-            sync_once(&GoogleDrive { http: http(), token }, &st.store, &st.sync.dirty, &host).await?
+            sync_files(app, &token, &host).await?
         }
         r => r?,
     };

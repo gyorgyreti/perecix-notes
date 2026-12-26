@@ -7,6 +7,8 @@ Ideas and decisions that are not made yet.
 - 1.0.0: Post-it's new name is Perecix Notes. A completely rewritten app (Tauri, Svelte, Rust, the same base as Perecix
   Safe's): its own main window in place of the control page in the browser, English and Hungarian interface, installer,
   automatic update. The old notes, settings and the sign-in are taken over, the sync's format has not changed.
+- 1.3.0: types (standard, list, time), reminders with repetition, folding, the trash, sharing into Notes on Android. No ready
+  times are offered for a reminder on purpose. What older versions don't know is in a file of its own, see the README.
 - *Dropped* (they cost money): Apple signing and notarisation, Windows code signing. This is why the first start needs
   "Open Anyway" on a Mac and "Run anyway" on Windows.
 
@@ -15,10 +17,9 @@ Ideas and decisions that are not made yet.
 - **A tab for the hidden state**: while the notes are hidden, a small tab ("📝 3") at the edge of the screen would show
   it, and a click would bring them back. (The grey, crossed-out tray icon is done.)
 - *Dropped*: "Hide all" ending by itself. It is not needed; the notes come back when the computer is unlocked or wakes up.
-- **Reminder with a time**: right-click → Reminder (15 minutes / 1 hour / today 17:00 / tomorrow 9:00 / custom); a
-  "⏰ tomorrow 9:00" label in the header; when due it pops up, shakes, and shows a tray notification; snooze or delete it by
-  clicking the label. (Optional: recognising a time in the text.)
-- Links in the note that can be clicked; a daily automatic backup; cleaning up done notes.
+- **Complex notes** (decided, comes next): a fourth type with formatted text, tables, lists, pictures and links, and a
+  floating bar of two rows that is there whenever the cursor is in the note.
+- Links in the note that can be clicked; a daily automatic backup; cleaning up done notes; recognising a time in the text.
 
 ## Put off for later: sharing notes with others
 

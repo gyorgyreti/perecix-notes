@@ -1,13 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, phone, PALETTE, type Note } from '../lib/api';
+  import { api, KINDS, phone, PALETTE, type Note } from '../lib/api';
   import { app, t } from '../lib/info.svelte';
   import Icon from '../lib/Icon.svelte';
   import { onBack } from './back';
   import { paperColor } from './paper';
 
-  let { note, onClose, onGone }: { note: Note; onClose: () => void; onGone: () => void } = $props();
+  let { note, onClose, onGone, onRemind }: { note: Note; onClose: () => void; onGone: () => void; onRemind: () => void } = $props();
 
+  const KIND_TEXT = { '': 'kindStandard', list: 'kindList', time: 'kindTime' } as const;
   const COLORS = ['yellow', 'pink', 'green', 'blue', 'orange', 'purple'] as const;
   const pinned = $derived(app.info.settings.pinned.includes(note.id));
   let asking = $state(false);
@@ -40,7 +41,8 @@
     else trouble = 'widgetHint';
   }
   async function done() {
-    await api.update(note.id, { done: !note.done, visible: note.done });
+    if (note.done) await api.update(note.id, { done: false, visible: true });
+    else await api.finish(note.id);
     onGone();
   }
   async function remove() {
@@ -82,7 +84,11 @@
       {#if !note.done}
         <button class="front" aria-pressed={pinned} onclick={pin}><Icon name="pin" size={24} /><span><b>{t(pinned ? 'takeDown' : 'keepFront')}</b><small>{t('keepFrontHint')}</small></span></button>
         <button class="front" onclick={toHome}><Icon name="home" size={24} /><span><b>{t('toHome')}</b><small>{t('toHomeHint')}</small></span></button>
+        <button class="front" onclick={onRemind}><Icon name="bell" size={24} /><b>{t('reminder')}</b></button>
         {#if trouble}<p class="error" role="alert">{t(trouble)}</p>{/if}
+        <div class="kinds" role="group" aria-label={t('kind')}>
+          {#each KINDS as k}<button aria-pressed={(note.kind ?? '') === k} onclick={() => api.update(note.id, { kind: k })}>{t(KIND_TEXT[k])}</button>{/each}
+        </div>
         <div class="dots">
           {#each PALETTE as c, i}
             <button class="dot" aria-label={t(COLORS[i])} aria-pressed={note.color === c} onclick={() => api.update(note.id, { color: c })}><span style="background:{paperColor(c)}"></span></button>
@@ -90,6 +96,7 @@
         </div>
         <label><span>{t('fontSize')}</span><i class="small" aria-hidden="true">A</i><input type="range" min="8" max="28" value={shown.font_size} oninput={(e) => change({ font_size: +e.currentTarget.value })} /><i class="large" aria-hidden="true">A</i></label>
         <label><span>{t('tilt')}</span><i aria-hidden="true">−5°</i><input type="range" min="-5" max="5" step="0.5" value={shown.rotation} aria-valuetext="{shown.rotation}°" oninput={(e) => change({ rotation: +e.currentTarget.value })} /><i aria-hidden="true">5°</i></label>
+        <label class="fold"><b>{t('fold')}<small>{t('foldHint')}</small></b><input type="checkbox" checked={note.folded} onchange={(e) => api.update(note.id, { folded: e.currentTarget.checked })} /></label>
       {/if}
       <button class="delete" onclick={() => (asking = true)}><Icon name="trash" size={20} />{t('remove')}</button>
     {/if}
@@ -157,6 +164,45 @@
   .front small {
     display: block;
     font-size: 14px;
+  }
+  .kinds {
+    display: flex;
+    gap: 4px;
+    padding: 3px;
+    border: 1px solid var(--border);
+    border-radius: 15px;
+  }
+  .kinds button {
+    flex: 1;
+    min-width: 0;
+    height: 44px;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+    color: var(--muted);
+    font-size: 15px;
+    font-weight: 500;
+  }
+  .kinds [aria-pressed='true'] {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    font-weight: 600;
+  }
+  .fold b {
+    flex: 1;
+    font-weight: 500;
+  }
+  .fold small {
+    display: block;
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 400;
+  }
+  .fold input {
+    flex: none;
+    width: 26px;
+    height: 26px;
+    margin: 0 8px;
   }
   .dots {
     display: flex;

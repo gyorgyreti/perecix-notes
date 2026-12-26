@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, errText, on, phone, type Note, type SyncStatus, type UpdateInfo } from '../lib/api';
+  import { api, errText, on, phone, type Note, type SyncStatus, type Trashed, type UpdateInfo } from '../lib/api';
   import { app, t } from '../lib/info.svelte';
   import Icon from '../lib/Icon.svelte';
   import Logo from '../lib/Logo.svelte';
+  import TrashCard from '../lib/TrashCard.svelte';
   import './phone.css';
   import Edit from './Edit.svelte';
   import NoteCard from './NoteCard.svelte';
@@ -20,17 +21,22 @@
   let sync = $state<SyncStatus | null>(null);
   let update = $state<UpdateInfo | null>(null);
   let updateError = $state('');
-  let tab = $state<'notes' | 'done'>('notes');
+  let trash = $state<Trashed[]>([]);
+  let emptying = $state(false);
+  let tab = $state<'notes' | 'done' | 'trash'>('notes');
   let searching = $state(false);
   let query = $state('');
 
-  const lists = $derived({
-    notes: (notes ?? []).filter((n) => !n.done).reverse(),
+  const lists = $derived<Record<typeof tab, Note[]>>({
+    // What speaks now is on the top.
+    notes: (notes ?? []).filter((n) => !n.done).reverse().sort((a, b) => +!!b.due - +!!a.due),
     done: (notes ?? []).filter((n) => n.done).sort((a, b) => b.updated - a.updated),
+    trash,
   });
   const shown = $derived(lists[tab].filter((n) => n.text.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())));
   const cols = $derived(columns(shown));
   const byId = (id: string) => notes?.find((n) => n.id === id) ?? null;
+  // `note/<id>`, or `note/<id>/remind` and `note/<id>/later` to open it at its reminder.
   const editing = $derived(route === 'new' ? null : byId(route.split('/')[1] ?? ''));
   const sheetNote = $derived(more ? byId(more) : null);
   const starting = $derived(!app.info.settings.started && sync !== null && !sync.signed_in && !sync.need_relogin);
@@ -54,7 +60,7 @@
   onBack(() => {
     if (places.length > 1) back();
     else if (searching) stopSearch();
-    else if (tab === 'done') tab = 'notes';
+    else if (tab !== 'notes') tab = 'notes';
     else return false;
     return true;
   });
@@ -63,15 +69,28 @@
     query = '';
   }
 
-  const load = async () => (notes = await api.notes());
+  const load = async () => ([notes, trash] = await Promise.all([api.notes(), api.trash()]));
+  /** The new note exists from now on: its page stays, and follows it. */
+  async function made(id: string) {
+    await load();
+    if (route !== 'new') return;
+    const place = places.filter((p) => p.route === 'new').pop();
+    if (place) place.route = `note/${id}`;
+    route = `note/${id}`;
+  }
+  async function emptyTrash() {
+    emptying = false;
+    await api.purge(trash.map((n) => n.id));
+  }
 
   /** Opened from a widget or a notification. */
   async function followLink() {
     const to = await phone.route().catch(() => undefined);
     if (to == null) return;
     await load();
-    if (to.startsWith('note/') && !byId(to.slice(5))) return;
+    if (to.startsWith('note/') && !byId(to.split('/')[1])) return;
     places = [places[0]];
+    route = '';
     if (to) go(to);
     else back(0);
   }
@@ -105,7 +124,7 @@
   {:else if route === 'settings'}
     <Setup {sync} onBack={() => back()} />
   {:else if route === 'new' || editing}
-    {#key visit}<Edit note={editing} onBack={() => back()} onMore={(id) => { if (route === 'new') places[places.length - 1] = { route: `note/${id}`, more: '' }; go(`note/${id}`, id); }} />{/key}
+    {#key visit}<Edit note={editing} onBack={() => back()} asked={route.split('/')[2]} onMade={made} onMore={async (id) => { await made(id); go(route, id); }} />{/key}
   {:else}
     <div class="board">
       <header>
@@ -120,7 +139,7 @@
         {/if}
       </header>
       <div class="tabs">
-        {#each ['notes', 'done'] as const as k}<button aria-pressed={tab === k} onclick={() => (tab = k)}>{t(k)} {lists[k].length || ''}</button>{/each}
+        {#each ['notes', 'done', 'trash'] as const as k}<button aria-pressed={tab === k} onclick={() => ((tab = k), (emptying = false))}>{t(k)} {lists[k].length || ''}</button>{/each}
       </div>
       {#if app.info.save_error}<p class="bar bad" role="alert">{t('saveError')} {app.info.save_error}</p>{/if}
       {#if sync.need_relogin}<button class="bar bad" onclick={() => go('settings')}>{t('needRelogin')}</button>{/if}
@@ -130,12 +149,26 @@
           <button class="big main" onclick={install}>{t('updateNow')}</button>
         </div>
       {/if}
+      {#if tab === 'trash'}
+        {#if trash.length}
+          <div class="bar">
+            <span>{t(emptying ? 'askEmpty' : 'trashHint')}</span>
+            {#if emptying}
+              <div class="two"><button class="big soft" onclick={() => (emptying = false)}>{t('cancel')}</button><button class="big danger" onclick={emptyTrash}>{t('forGood')}</button></div>
+            {:else}
+              <button class="big main" onclick={() => (emptying = true)}>{t('emptyIt')}</button>
+            {/if}
+          </div>
+        {/if}
+        <div class="trash">{#each shown as n (n.id)}<TrashCard note={n as Trashed} />{/each}</div>
+      {:else}
       <div class="cols">
         {#each cols as col}
           <div>{#each col as n (n.id)}<NoteCard note={n} onOpen={() => go(`note/${n.id}`)} onMore={() => go('', n.id)} />{/each}</div>
         {/each}
       </div>
-      {#if !shown.length}<p class="empty">{t(query.trim() ? 'noMatch' : tab === 'done' ? 'emptyDone' : 'phoneEmpty')}</p>{/if}
+      {/if}
+      {#if !shown.length}<p class="empty">{t(query.trim() ? 'noMatch' : tab === 'done' ? 'emptyDone' : tab === 'trash' ? 'emptyTrash' : 'phoneEmpty')}</p>{/if}
     </div>
     <button class="new" onclick={() => go('new')}><Icon name="plus" size={22} />{t('newNote')}</button>
   {/if}
@@ -143,6 +176,11 @@
     <Sheet
       note={sheetNote}
       onClose={() => back()}
+      onRemind={() => {
+        const id = more;
+        back(route ? 2 : 1);
+        go(`note/${id}/remind`);
+      }}
       onGone={() => {
         // The note's page closes too if it was opened from there: the board comes in place of a done or deleted note.
         back(route ? 2 : 1);
@@ -247,6 +285,29 @@
   .bar.bad {
     background: var(--danger-bg);
     color: var(--danger);
+  }
+  .trash {
+    display: grid;
+    gap: 16px;
+    max-width: 560px;
+    margin: 0 auto;
+  }
+  .trash :global(.btn) {
+    height: 48px;
+    font-size: 15px;
+    padding: 0 14px;
+  }
+  .trash :global(.icon-btn) {
+    width: 48px;
+    height: 48px;
+  }
+  .trash :global(time) {
+    font-size: 14px;
+  }
+  .two {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
   }
   .new {
     position: fixed;

@@ -59,7 +59,7 @@ class PickActivity : AppCompatActivity() {
                 textSize = 17f
                 setTextColor(ink)
                 setPadding(px(4), px(8), 0, px(24))
-                setOnClickListener { startActivity(Surfaces.openIntent(context, "new")); finish() }
+                setOnClickListener { Surfaces.show(this@PickActivity, "new"); finish() }
             })
         }
         val scroll = ScrollView(this).apply {

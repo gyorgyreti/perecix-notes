@@ -1,0 +1,99 @@
+"""The real app tried from outside: types, reminders, folding and the trash, with real windows. See drive.py.
+
+cargo build -p perecix-notes --features drive,tauri/custom-protocol
+python3 app/test/notes.py target/debug/perecix-notes
+"""
+import datetime, json, pathlib, tempfile, time
+
+from drive import App
+
+
+def main():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        folder = pathlib.Path(tmp)
+        app, done = App(folder), []
+
+        def check(name):
+            done.append(name)
+            print("ok:", name)
+
+        def call(cmd, **args):
+            app.js("tab", f"(window.__TAURI_INTERNALS__.invoke({json.dumps(cmd)}, {json.dumps(args)}).then((r) => (window.answer = [r]), (e) => (window.answer = ['failed', String(e)])), window.answer = 0, 1)")
+            r = app.until(cmd, lambda: app.js("tab", "window.answer"))
+            assert r[0] != "failed", (cmd, r)
+            return r[0]
+
+        note = lambda: next((n for n in call("list_notes") if n["id"] == id), None)
+        saved = lambda: json.loads((folder / "notes.json").read_text(encoding="utf-8"))
+        extras = lambda: json.loads((folder / "extras.json").read_text(encoding="utf-8"))["notes"].get(id, {})
+        change = lambda **patch: call("update_note", id=id, patch=patch)
+        at = lambda minutes: (datetime.datetime.now() + datetime.timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M")
+        try:
+            app.until("a page", lambda: app.ask(windows=True).get("tab") and app.js("tab", "!!window.__TAURI_INTERNALS__"))
+            app.until("the first note", lambda: app.notes() == [True])
+            id = call("list_notes")[0]["id"]
+            win = f"note-{id}"
+            text = note()["text"]
+            assert app.js(win, "!document.querySelector('.new, [title*=Új]')")
+
+            change(kind="list", text="Shopping\n☐ Milk\n☑ Bread")
+            app.until("its items", lambda: app.js(win, "document.querySelectorAll('li').length === 2"))
+            app.js(win, "(document.querySelector('li input').click(), 1)")
+            app.until("the tick is saved", lambda: saved()[0]["text"] == "Shopping\n☑ Milk\n☑ Bread")
+            assert extras()["kind"]["v"] == "list" and "kind" not in saved()[0], (extras(), saved())
+            check("a list, kept in the note's text")
+
+            change(rotation=0)
+            time.sleep(1)
+            x, y, w, h = app.where(win)
+            change(folded=True)
+            app.until("the window is low", lambda: app.where(win)[3] < h * .6)
+            app.until("the line", lambda: app.js(win, "document.querySelector('.line')?.textContent === 'Shopping'"))
+            low = app.where(win)
+            assert abs(low[0] - x) < 2 and abs(low[1] - y) < 2, ((x, y), low)
+            change(folded=False)
+            app.until("it is as before", lambda: all(abs(a - b) < 2 for a, b in zip(app.where(win), [x, y, w, h])))
+            check("folded to one line, its header stays where it is")
+
+            # What was hidden comes forward when its time has come.
+            change(folded=True, topmost=False)
+            call("set_hidden_all", on=True)
+            app.until("hidden", lambda: app.notes() == [False])
+            change(remind={"at": at(1)})
+            assert not note().get("due")
+            app.until("its time has come", lambda: app.visible(win), 75)
+            app.until("it is open", lambda: app.where(win)[3] > h * .9 and app.js(win, "document.querySelectorAll('.form button').length === 2"))
+            assert note().get("due")
+            check("a reminder brings the hidden, folded note forward")
+            change(remind={**note()["remind"], "later": at(180)})
+            app.until("it is hidden again", lambda: app.notes() == [False])
+            check("put off, it goes back")
+            call("set_hidden_all", on=False)
+            change(folded=False, topmost=True, remind={"at": at(-60), "repeat": {"unit": "day", "every": 1}})
+            app.until("it speaks", lambda: note().get("due"))
+            call("finish_note", id=id)
+            n = note()
+            assert not n["done"] and not n.get("due") and n["remind"]["at"] > at(0), n
+            check("done with a repeating one, it waits for the next time")
+            change(remind=None)
+
+            call("delete_note", id=id)
+            app.until("its window is gone", lambda: app.notes() == [])
+            assert [n["id"] for n in call("list_trash")] == [id]
+            call("restore_note", id=id)
+            app.until("it is back", lambda: app.notes() == [True])
+            assert note()["text"].startswith("Shopping") and note().get("kind") == "list" and not call("list_trash")
+            call("delete_note", id=id)
+            call("purge_notes", ids=[id])
+            assert not call("list_trash") and "Shopping" not in (folder / "extras.json").read_text(encoding="utf-8")
+            check("deleted, brought back, deleted for good")
+
+            app.p.stdin.close()
+            assert app.p.wait(15) == 0
+        finally:
+            app.p.kill()
+    print(len(done), "checks passed")
+
+
+if __name__ == "__main__":
+    main()
