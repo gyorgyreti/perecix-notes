@@ -534,7 +534,7 @@ fn coordinates_round_trip_on_mixed_scale() {
 fn window_and_note_position_round_trip() {
     for rotation in [0.0, 2.5, -45.0, 90.0, 170.0] {
         let n = Note { x: Some(-300), y: Some(77), w: 251, h: 180, rotation, ..Note::default() };
-        let r = window_rect(&n);
+        let r = window_rect(&n, None);
         assert_eq!(note_pos(&n, r.x, r.y), (-300, 77));
         let (x, y) = resize_keep_corner(&n, 400, 300);
         let m = Note { x: Some(x), y: Some(y), w: 400, h: 300, ..n.clone() };
@@ -569,10 +569,61 @@ fn folding_keeps_the_header_in_its_place() {
         };
         let (a, b) = (top(&whole), top(&flat));
         assert!((a.0 - b.0).abs() < 0.01 && (a.1 - b.1).abs() < 0.01);
-        let r = window_rect(&flat);
+        let r = window_rect(&flat, None);
         assert_eq!(note_pos(&flat, r.x, r.y), (100, 200), "unfolded, it is where it was");
         assert!(hit(&flat, center(&flat).0, center(&flat).1) && !hit(&flat, center(&whole).0, center(&whole).1));
     }
+}
+
+#[test]
+fn the_editing_bar_has_a_place_on_the_screen() {
+    let area = Rect::new(0.0, 0.0, 1280.0, 984.0);
+    let at = |x, y| Note { x: Some(x), y: Some(y), w: 260, h: 240, ..Note::default() };
+    for (n, below) in [(at(500, 400), false), (at(500, 20), true), (at(0, 400), false), (at(1100, 700), false)] {
+        let b = Bar::beside(&n, area, 500.0, 140.0, 70.0);
+        let (cx, cy) = center(&n);
+        let (x, y) = (cx + b.x, cy + b.y);
+        assert!(b.below == below && x >= 0.0 && x + 500.0 <= 1280.0 && y >= 0.0 && y + 140.0 <= 984.0, "{b:?}");
+        let r = window_rect(&n, Some(&b));
+        assert!(r.contains(x, y) && r.contains(x + 500.0, y + 140.0));
+        assert_eq!((r.x + r.w / 2.0, r.y + r.h / 2.0), (cx, cy), "the paper stays in the middle");
+        let (near, far) = if below { (y + 5.0, y + 135.0) } else { (y + 135.0, y + 5.0) };
+        assert!(b.hit(&n, x + 250.0, near) && !b.hit(&n, x + 250.0, far), "only what is seen of it can be clicked");
+    }
+}
+
+#[test]
+fn a_formatted_text_gets_over_and_an_older_version_keeps_it() {
+    let (d, x) = (FakeDrive::default(), FakeDrive::default());
+    let (a, b, old) = (Pc::new(), Pc::new(), Pc::new());
+    let rich = |s: &str| json!({"doc":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":s}]}]},"text":s});
+    let id = a.create(json!({"text":"Party","kind":"rich","rich":rich("Party")}));
+    let everybody = || {
+        for _ in 0..2 {
+            a.sync_all(&d, &x);
+            old.sync(&d);
+            b.sync_all(&d, &x);
+        }
+    };
+    everybody();
+    assert_eq!(b.get(&id).unwrap().rich, Some(rich("Party")));
+    assert!(old.get(&id).unwrap().rich.is_none());
+    // What the older one writes is seen by the text next to the formatted one.
+    old.update(&id, json!({"text":"Party on Saturday"}));
+    everybody();
+    let n = b.get(&id).unwrap();
+    assert_eq!((n.text.as_str(), n.rich.unwrap()["text"].as_str()), ("Party on Saturday", Some("Party")));
+
+    b.update(&id, json!({"text":"Secret","rich":rich("Secret")}));
+    everybody();
+    let mut s = a.store.lock();
+    assert!(s.delete(&id) && s.trash()[0].note.rich == Some(rich("Secret")));
+    s.purge(&[id]);
+    drop(s);
+    everybody();
+    assert!(!x.files.lock().iter().any(|f| String::from_utf8_lossy(&f.2).contains("Secret")), "deleted for good, nothing is left of it");
+    assert!(clean_rich(&json!({"doc":"x","text":""})).is_none() && clean_rich(&json!({"doc":{}})).is_none());
+    assert!(is_link("https://perecix.hu") && is_link("mailto:info@perecix.hu") && !is_link("file:///C:/x.exe") && !is_link("javascript:1") && !is_link("https://"));
 }
 
 #[test]

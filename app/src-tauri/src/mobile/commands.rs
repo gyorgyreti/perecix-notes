@@ -5,7 +5,7 @@ use notes_core::{Note, Patch};
 use serde_json::Value;
 use tauri::AppHandle;
 
-use super::platform::Host;
+use super::platform::{Host, HostExt};
 use super::{state, updater};
 use crate::google;
 
@@ -53,6 +53,14 @@ pub fn restore_note(id: String) {
 #[tauri::command(async)]
 pub fn purge_notes(ids: Vec<String>) {
     state::purge_notes(&ids);
+}
+
+/// A link in a note, in the phone's browser or mail app.
+#[tauri::command(async)]
+pub fn open_link(url: String) {
+    if notes_core::model::is_link(&url) {
+        let _ = Host.open_url(&url);
+    }
 }
 
 /// "Keep in front": the interface has already asked for the permission.

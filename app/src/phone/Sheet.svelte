@@ -8,7 +8,7 @@
 
   let { note, onClose, onGone, onRemind }: { note: Note; onClose: () => void; onGone: () => void; onRemind: () => void } = $props();
 
-  const KIND_TEXT = { '': 'kindStandard', list: 'kindList', time: 'kindTime' } as const;
+  const KIND_TEXT = { '': 'kindStandard', list: 'kindList', time: 'kindTime', rich: 'kindRich' } as const;
   const COLORS = ['yellow', 'pink', 'green', 'blue', 'orange', 'purple'] as const;
   const pinned = $derived(app.info.settings.pinned.includes(note.id));
   let asking = $state(false);

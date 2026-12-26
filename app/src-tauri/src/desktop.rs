@@ -96,6 +96,8 @@ pub fn run() {
             commands::create_note,
             commands::delete_note,
             commands::finish_note,
+            commands::note_bar,
+            commands::open_link,
             commands::list_trash,
             commands::restore_note,
             commands::purge_notes,

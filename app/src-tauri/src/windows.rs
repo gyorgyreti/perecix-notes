@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::{Duration, Instant};
 
-use notes_core::geometry::{self, Screen};
+use notes_core::geometry::{self, Bar, Screen};
 use notes_core::resume::ResumeDetector;
 use notes_core::{now, Look, Note, Patch};
 use parking_lot::Mutex;
@@ -43,6 +43,8 @@ struct Win {
     /// It should be seen, but was not at the last look.
     #[cfg_attr(not(windows), allow(dead_code))]
     missing: bool,
+    /// The place of the editing bar of a complex note.
+    bar: Option<Bar>,
     /// The starting state while resizing or rotating.
     start: Option<Note>,
 }
@@ -126,7 +128,8 @@ fn place(app: &AppHandle, w: &WebviewWindow, n: &Note) {
     let screens = st.windows.screens(app);
     let (cx, cy) = geometry::center(n);
     if let Some(s) = geometry::screen_at(&screens, cx, cy) {
-        native::set_bounds(w, geometry::window_rect(n), s);
+        let bar = st.windows.map.lock().get(&n.id).and_then(|w| w.bar);
+        native::set_bounds(w, geometry::window_rect(n, bar.as_ref()), s);
     }
 }
 
@@ -185,10 +188,10 @@ fn refresh(app: &AppHandle, id: &str) {
             let Some(w) = create(app, &note) else { return };
             native::prepare(&w);
             place(app, &w, &note);
-            let geom = Note { text: String::new(), ..note.clone() };
+            let geom = Note { text: String::new(), rich: None, ..note.clone() };
             let mut map = st.windows.map.lock();
             let edit = map.remove(id).is_some_and(|w| w.edit);
-            map.insert(id.into(), Win { geom, ready: false, shown: false, topmost: None, through: false, hole: false, edit, drag: None, missing: false, start: None });
+            map.insert(id.into(), Win { geom, ready: false, shown: false, topmost: None, through: false, hole: false, edit, drag: None, missing: false, bar: None, start: None });
             return; // it appears after its interface has loaded (Ready)
         }
     };
@@ -200,7 +203,7 @@ fn refresh(app: &AppHandle, id: &str) {
         let speaks = note.due && !s.geom.due;
         let moved = s.drag.is_none() && s.start.is_none() && !same_place(&s.geom, &note);
         if moved {
-            s.geom = Note { text: String::new(), ..note.clone() };
+            s.geom = Note { text: String::new(), rich: None, ..note.clone() };
         }
         let visible = s.ready && !hidden;
         let topmost = (visible && (speaks || s.topmost != Some(on_top))).then_some(on_top);
@@ -231,7 +234,7 @@ fn refresh(app: &AppHandle, id: &str) {
 }
 
 fn create(app: &AppHandle, n: &Note) -> Option<WebviewWindow> {
-    let r = geometry::window_rect(n);
+    let r = geometry::window_rect(n, None);
     let built = WebviewWindowBuilder::new(app, label(&n.id), WebviewUrl::App(format!("index.html#note/{}", n.id).into()))
         .title("Perecix Notes")
         .inner_size(r.w, r.h)
@@ -336,6 +339,27 @@ pub fn layout(app: &AppHandle, id: &str, w: i32, h: i32, rotation: f64, commit: 
     if commit {
         state::update_note(app, id, &Patch { look: Look { x: geom.x, y: geom.y, ..look }, ..Patch::default() });
     }
+}
+
+/// The place of the editing bar beside a complex note. The window has room for it all the time, so that nothing jumps when
+/// the writing begins. `size`: with everything open, `open`: how high it is now.
+pub fn set_bar(app: &AppHandle, id: &str, size: Option<(f64, f64)>, open: f64) -> Option<Bar> {
+    let st = app.state::<AppState>();
+    let screens = st.windows.screens(app);
+    let (bar, geom, moved) = {
+        let mut map = st.windows.map.lock();
+        let s = map.get_mut(id)?;
+        let (cx, cy) = geometry::center(&s.geom);
+        let bar = size.zip(geometry::screen_at(&screens, cx, cy)).map(|((w, h), screen)| Bar::beside(&s.geom, screen.logical_work(), w, h, open));
+        let place = |b: Option<Bar>| b.map(|b| Bar { open: 0.0, ..b });
+        let moved = place(s.bar) != place(bar) && s.drag.is_none();
+        s.bar = bar;
+        (bar, s.geom.clone(), moved)
+    };
+    if let Some(w) = window(app, id).filter(|_| moved) {
+        place(app, &w, &geom);
+    }
+    bar
 }
 
 pub fn reset_position(app: &AppHandle, id: &str) {
@@ -469,12 +493,12 @@ fn watch_mouse(app: &AppHandle) {
                 continue;
             }
             let clickthrough = clickthrough && !w.geom.due;
-            let want = clickthrough || !geometry::hit(&w.geom, x, y);
+            let want = clickthrough || !(geometry::hit(&w.geom, x, y) || w.bar.is_some_and(|b| b.hit(&w.geom, x, y)));
             if want != w.through && (clickthrough || w.start.is_none() && down != Some(true)) {
                 w.through = want;
                 through.push((id.clone(), want));
             }
-            let r = geometry::window_rect(&w.geom);
+            let r = geometry::window_rect(&w.geom, w.bar.as_ref());
             let near = clickthrough && x > r.x - HOLE_RADIUS && x < r.right() + HOLE_RADIUS && y > r.y - HOLE_RADIUS && y < r.bottom() + HOLE_RADIUS;
             if near || w.hole {
                 w.hole = near;

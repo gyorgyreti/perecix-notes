@@ -375,7 +375,7 @@ def use():
 
 
 def kinds():
-    """A list, a reminder that comes while the app is not running, a text shared by another app, and the trash."""
+    """A list, a complex note, a reminder that comes while the app is not running, a text shared by another app, and the trash."""
     keyboard = lambda: "mInputShown=true" in sh("dumpsys input_method")
     start()
     tap("^New note$")
@@ -386,6 +386,18 @@ def kinds():
         sh("input keyevent ENTER")
     wait("the list is saved", lambda: "☐ Milk\n☐ Bread" in notes())
     shot("list")
+    back_to_board()
+
+    # Formatted text, with the bar above the keyboard.
+    tap("^New note$")
+    tap("^Complex$")
+    wait("the keyboard is there", keyboard)
+    tap("^Bold$")
+    sh("input text Party")
+    rich = lambda: next((json.dumps(f["rich"]["v"]) for f in json.loads(sh(f"cat {DATA}/extras.json"))["notes"].values() if "rich" in f), "")
+    wait("the bold text is saved", lambda: "Party" in notes() and '"bold"' in rich())
+    assert keyboard(), "the bar took the keyboard away"
+    shot("complex")
     back_to_board()
 
     # What another app shares.

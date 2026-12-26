@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import type { Editor } from '@tiptap/core';
   import { api, KINDS, phone, PALETTE, type Kind, type Note, type Remind } from '../lib/api';
   import Chooser from '../lib/Chooser.svelte';
   import { app, t } from '../lib/info.svelte';
@@ -30,9 +31,16 @@
   let saved = $state(false);
   let area = $state<HTMLTextAreaElement>();
   let list = $state<List>();
+  let complex = $state.raw<typeof import('../lib/complex')>();
+  // svelte-ignore state_referenced_locally
+  let rich = $state.raw<unknown>(note?.rich);
+  let richText = $state<{ focus: () => void; choose: () => void }>();
+  let editor = $state.raw<Editor>();
   // What a note not created yet is going to be.
   let first = $state<{ kind: Kind; remind: Remind | null }>({ kind: '', remind: null });
   const kind = $derived(note ? ((KINDS as readonly string[]).includes(note.kind ?? '') ? ((note.kind ?? '') as Kind) : '') : first.kind);
+  const load = async () => (complex ??= await import('../lib/complex'));
+  $effect(() => void (kind === 'rich' && load()));
   const time = $derived({ remind: note ? note.remind : first.remind, due: !!note?.due });
   let standard = $state(false);
   // svelte-ignore state_referenced_locally
@@ -60,6 +68,7 @@
     running = running.then(async () => {
       if (!unsaved) return;
       const patch: Partial<Note> = { text, ...$state.snapshot(look) };
+      if (kind === 'rich') patch.rich = rich;
       if (!id && !text.trim() && !first.remind) return;
       unsaved = false;
       if (id) await api.update(id, patch);
@@ -77,6 +86,7 @@
   // It may be written on another computer too: what is not saved here yet stays.
   $effect(() => {
     if (!note || unsaved) return;
+    rich = note.rich;
     if (note.text !== text) {
       const at = area?.selectionStart ?? 0;
       text = note.text;
@@ -96,11 +106,13 @@
     if (note) await api.update(note.id, { kind: k });
     else first.kind = k;
     standard = !k;
+    if (k === 'rich') await load();
     // The time comes first, so the keyboard is not in the way.
     if (k === 'time') (document.activeElement as HTMLElement | null)?.blur();
     else {
       await tick();
       if (k === 'list') list?.focus();
+      else if (k === 'rich') richText?.focus();
       else area?.focus();
       // The keyboard goes with the field it was opened for.
       phone.keyboard().catch(() => {});
@@ -116,6 +128,10 @@
     }
     refused = !!r && !(await phone.notifications());
   }
+  // From the text to the bar's own field and back it is still being written.
+  function away(e: FocusEvent) {
+    writing = !!(e.relatedTarget as HTMLElement | null)?.closest('.tiptap, .format');
+  }
   function ask() {
     (document.activeElement as HTMLElement | null)?.blur();
     setting = !setting;
@@ -128,7 +144,7 @@
 
   onMount(() => {
     // One that is there to be read or answered does not open the keyboard.
-    if (!reminding && (kind !== 'list' || !text)) {
+    if (!reminding && ((kind !== 'list' && kind !== 'rich') || !text)) {
       if (kind === 'list') list?.focus();
       area?.focus();
       area?.setSelectionRange(text.length, text.length);
@@ -161,6 +177,12 @@
         <div class="items" class:hand={app.info.settings.handwriting} inert={note?.done} onfocusin={() => (writing = true)} onfocusout={() => (writing = false)}>
           <List bind:this={list} {text} size={textSize(look.font_size, 25)} onChange={(s) => ((text = s), changed())} onBlur={save} />
         </div>
+      {:else if kind === 'rich'}
+        {#if complex}
+          <div class="items" class:hand={app.info.settings.handwriting} style="--c:{look.color}" onfocusin={() => (writing = true)} onfocusout={(e) => away(e)}>
+            <complex.RichText bind:this={richText} {text} {rich} size={textSize(look.font_size, 25)} editable={!note?.done} onChange={(s, r) => ((text = s), (rich = r), changed())} onBlur={save} onEditor={(e) => (editor = e)} />
+          </div>
+        {/if}
       {:else}
       <textarea
         bind:this={area}
@@ -183,12 +205,16 @@
       {/if}
     </Paper>
   </div>
+  {#if complex && kind === 'rich' && writing && editor}
+    <div class="format" onfocusout={(e) => away(e)}><complex.RichBar {editor} touch size={look.font_size} onImage={() => richText?.choose()} /></div>
+  {:else}
   <div class="tools">
     {#each PALETTE as c, i}
       <button class="dot" aria-label={t(COLORS[i])} aria-pressed={look.color === c} onpointerdown={(e) => e.preventDefault()} onclick={() => setLook({ color: c })}><span style="background:{paperColor(c)}"></span></button>
     {/each}
     <button class="aa" aria-label="{t('fontSize')}: {look.font_size}" onpointerdown={(e) => e.preventDefault()} onclick={bigger}>Aa</button>
   </div>
+  {/if}
 </div>
 
 <style>
@@ -297,6 +323,9 @@
   textarea::placeholder {
     color: #56513f;
     opacity: 0.85;
+  }
+  .format {
+    flex: none;
   }
   .tools {
     flex: none;

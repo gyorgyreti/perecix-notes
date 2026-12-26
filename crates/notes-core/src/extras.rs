@@ -18,6 +18,7 @@ pub const TRASH_SECS: f64 = 30.0 * 86400.0;
 pub const KIND: &str = "kind";
 pub const REMIND: &str = "remind";
 pub const FOLDED: &str = "folded";
+pub const RICH: &str = "rich";
 pub const TRASH: &str = "trash";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

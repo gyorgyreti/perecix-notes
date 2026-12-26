@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { api, on, type Kind, type Note, type Remind } from '../lib/api';
+  import type { Editor } from '@tiptap/core';
+  import { api, on, type BarPlace, type Kind, type Note, type Remind } from '../lib/api';
   import { app, t } from '../lib/info.svelte';
   import Chooser from '../lib/Chooser.svelte';
   import List from '../lib/List.svelte';
@@ -20,6 +21,13 @@
   let hole = $state<{ x: number; y: number; r: number } | null>(null);
   let area = $state<HTMLTextAreaElement>();
   let list = $state<List>();
+  // A complex note: its formatted text, the editor, and the bar beside the paper.
+  let complex = $state.raw<typeof import('../lib/complex')>();
+  let rich = $state.raw<unknown>();
+  let richText = $state<{ focus: (atEnd?: boolean) => void; choose: () => void }>();
+  let editor = $state.raw<Editor>();
+  let bar = $state<BarPlace | null>(null);
+  let panel = $state(false);
   // Standard was chosen from the types, or the reminder is being set.
   let standard = $state(false);
   let setting = $state(false);
@@ -30,6 +38,17 @@
   const flat = $derived(!!note?.folded && !note.due);
   const high = $derived(flat ? FOLDED : box.h);
   const isList = $derived(note?.kind === 'list');
+  const isRich = $derived(note?.kind === 'rich');
+  const load = async () => (complex ??= await import('../lib/complex'));
+  $effect(() => void (isRich && load()));
+  // The window keeps room for the bar all the time, see set_bar.
+  const place = $derived(isRich && complex && note && !flat ? [note.x, note.y, note.w, note.h, note.rotation].join() : '');
+  const open = $derived(!complex || !editing ? 0 : panel ? complex.BAR.h : complex.BAR.closed);
+  $effect(() => {
+    if (!complex || live) return;
+    if (place) api.bar(id, [complex.BAR.w, complex.BAR.h], open).then((b) => (bar = b));
+    else if (bar) api.bar(id, null, 0).then(() => (bar = null));
+  });
   const choosing = $derived(!!note && !note.kind && !note.remind && !standard && !setting && !text.trim());
   const reminding = $derived(!!note && (note.due || setting || (note.kind === 'time' && !note.remind)));
   const first = $derived(isList ? parseList(text) : null);
@@ -68,15 +87,17 @@
   async function save() {
     clearTimeout(timer);
     if (!unsaved) return;
-    const sent = text;
-    await api.update(id, { text: sent });
-    if (text === sent) unsaved = false;
+    const [sent, look] = [text, rich];
+    await api.update(id, isRich ? { text: sent, rich: look } : { text: sent });
+    if (text === sent && rich === look) unsaved = false;
   }
 
   function receive(n: Note) {
     if (n.due && !note?.due) setting = false;
     note = n;
-    if (unsaved || n.text === text) return;
+    if (unsaved) return;
+    rich = n.rich;
+    if (n.text === text) return;
     // It was written on another computer or in the main window: the cursor stays in its place.
     const at = area?.selectionStart ?? 0;
     text = n.text;
@@ -84,31 +105,37 @@
   }
 
   function edit(atEnd = true) {
+    moving = false;
     editing = true;
     if (isList) return list?.focus();
+    if (isRich) return richText?.focus(atEnd);
     area?.focus({ preventScroll: true });
     if (atEnd) area?.setSelectionRange(text.length, text.length);
   }
   function stopEdit() {
     editing = false;
-    getSelection()?.removeAllRanges();
     (document.activeElement as HTMLElement | null)?.blur();
+    getSelection()?.removeAllRanges();
     save();
   }
 
   // --- mouse: moves when dragged, can be edited after a click ---
   let press: { x: number; y: number; onText: boolean } | null = null;
+  // While the note is moved by its text, the text may ask for the cursor again.
+  let moving = false;
   function down(e: PointerEvent) {
+    moving = false;
     if (e.button !== 0 || asking || finishing) return;
     const el = e.target as HTMLElement;
     if (el.closest('.form')) return;
-    const onText = el.matches('textarea');
+    const onText = !!el.closest('textarea, .tiptap');
     if (onText && editing) return; // text selection
     press = { x: e.screenX, y: e.screenY, onText };
   }
   function move(e: PointerEvent) {
     if (!press || Math.abs(e.screenX - press.x) + Math.abs(e.screenY - press.y) <= 4) return;
     press = null;
+    moving = !editing;
     if (editing) save();
     else stopEdit();
     api.drag(id);
@@ -117,7 +144,7 @@
     if (!press) return;
     const p = press;
     press = null;
-    if (flat || (e.target as HTMLElement).closest('button, input, select, .form, .kinds')) return;
+    if (flat || (e.target as HTMLElement).closest('button, input, select, a, .form, .kinds')) return;
     // When the text is clicked, the browser has already put the cursor to the place of the click.
     if (!editing) edit(!p.onText);
   }
@@ -194,6 +221,7 @@
   async function pick(kind: Kind) {
     if (!kind) standard = true;
     else await api.update(id, { kind });
+    if (kind === 'rich') await load();
     if (note) note.kind = kind;
     await tick();
     edit();
@@ -228,7 +256,7 @@
     else api.update(id, { visible: false });
   }
   async function menu(e: MouseEvent) {
-    if (editing && (e.target as HTMLElement).matches('textarea, input')) return; // the text field's own menu
+    if (editing && (e.target as HTMLElement).closest('textarea, input, .tiptap')) return; // the text field's own menu
     await save();
     api.menu(id);
   }
@@ -248,6 +276,7 @@
     api.note(id).then(async (n) => {
       if (!n) return;
       receive(n);
+      if (n.kind === 'rich') await load();
       await tick();
       api.ready(id);
     });
@@ -319,6 +348,13 @@
           <div class="body" onfocusin={() => !press && (editing = true)}>
             <List bind:this={list} {text} {size} rotation={box.rotation} onChange={(s) => ((text = s), typed())} onBlur={save} />
           </div>
+        {:else if isRich}
+          {#if complex}
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div class="body" onfocusin={() => (moving ? stopEdit() : !press && (editing = true))}>
+              <complex.RichText bind:this={richText} {text} {rich} {size} onChange={(s, r) => ((text = s), (rich = r), typed())} onBlur={save} onEditor={(e) => (editor = e)} />
+            </div>
+          {/if}
         {:else}
           <textarea
             bind:this={area}
@@ -354,6 +390,11 @@
         <svg class="tick" viewBox="0 0 100 100" aria-hidden="true"><path d="m22 53 20 20 37-44" pathLength="1" /></svg>
       {/if}
     </div>
+    {#if complex && isRich && !flat && editing && bar && editor}
+      <div class="tools" class:below={bar.below} style="left:calc(50% + {bar.x}px);top:calc(50% + {bar.y}px);height:{complex.BAR.h}px">
+        <complex.RichBar {editor} size={note.font_size} below={bar.below} onImage={() => richText?.choose()} onPanel={(on) => (panel = on)} />
+      </div>
+    {/if}
   </div>
 {/if}
 
@@ -458,6 +499,18 @@
     display: flex;
     flex-direction: column;
     font-family: var(--hand);
+  }
+  .editing .body :global(.tiptap) {
+    cursor: text;
+  }
+  .tools {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+  }
+  .tools.below {
+    justify-content: flex-start;
   }
   .foot {
     flex: none;

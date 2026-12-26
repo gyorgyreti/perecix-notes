@@ -116,10 +116,51 @@ pub fn window_size(w: i32, h: i32, rotation: f64) -> (f64, f64) {
     (((w * c).abs() + (h * s).abs() + 2.0 * MARGIN).ceil(), ((w * s).abs() + (h * c).abs() + 2.0 * MARGIN).ceil())
 }
 
+/// The editing bar beside the paper. The paper's centre stays the window's centre, so the window grows on both sides.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
+pub struct Bar {
+    /// Its place from the paper's centre, and its size with everything open.
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    pub below: bool,
+    /// How high it is now, from its side at the paper. 0: it is not seen, only its place is kept.
+    pub open: f64,
+}
+
+impl Bar {
+    /// Above the paper; if there is no room for it there, below; and if not there either, at the top of the screen.
+    pub fn beside(n: &Note, area: Rect, w: f64, h: f64, open: f64) -> Self {
+        const GAP: f64 = 10.0;
+        let (w, h) = (w.clamp(0.0, 2000.0), h.clamp(0.0, 1000.0));
+        let (cx, cy) = center(n);
+        let half = window_size(n.w, n.height(), n.rotation).1 / 2.0 - MARGIN;
+        let x = (cx - w / 2.0).min(area.right() - w - GAP).max(area.x + GAP);
+        let (above, under) = (cy - half - GAP - h, cy + half + GAP);
+        let below = above < area.y && under + h <= area.bottom();
+        let y = if below { under } else { above.max(area.y) };
+        Self { x: x - cx, y: y - cy, w, h, below, open: open.clamp(0.0, h) }
+    }
+
+    pub fn hit(&self, n: &Note, x: f64, y: f64) -> bool {
+        if n.is_flat() {
+            return false;
+        }
+        let (cx, cy) = center(n);
+        let top = if self.below { self.y } else { self.y + self.h - self.open };
+        Rect::new(cx + self.x, cy + top, self.w, self.open).contains(x, y)
+    }
+}
+
 /// The window's logical rectangle. The paper's centre is the window's centre.
-pub fn window_rect(n: &Note) -> Rect {
+pub fn window_rect(n: &Note, bar: Option<&Bar>) -> Rect {
     let (cx, cy) = center(n);
-    let (w, h) = window_size(n.w, n.height(), n.rotation);
+    let (mut w, mut h) = window_size(n.w, n.height(), n.rotation);
+    if let Some(b) = bar.filter(|_| !n.is_flat()) {
+        let reach = |from: f64, size: f64| (2.0 * ((from + size).max(-from) + MARGIN)).ceil();
+        (w, h) = (w.max(reach(b.x, b.w)), h.max(reach(b.y, b.h)));
+    }
     Rect::new(cx - w / 2.0, cy - h / 2.0, w, h)
 }
 

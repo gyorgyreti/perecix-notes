@@ -44,6 +44,7 @@ pub fn run() {
             commands::update_note,
             commands::delete_note,
             commands::finish_note,
+            commands::open_link,
             commands::list_trash,
             commands::restore_note,
             commands::purge_notes,
