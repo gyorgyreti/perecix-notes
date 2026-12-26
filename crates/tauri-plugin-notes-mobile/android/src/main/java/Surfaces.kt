@@ -1,5 +1,6 @@
 package hu.perecix.notes.mobile
 
+import android.app.Activity
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -9,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.util.Log
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
@@ -18,7 +20,11 @@ import androidx.core.app.NotificationManagerCompat
 internal object Surfaces {
     private const val CHANNEL = "front"
     private const val TAG = "note"
-    const val ROUTE = "route"
+
+    /** The screen the app is to show, until it asks for it. The system may have stopped the app, and gives its old window
+     * back then: what came with the intent would get lost on the way. */
+    @Volatile
+    var route: String? = null
 
     fun refresh(ctx: Context) {
         val state = State.read(ctx)
@@ -31,14 +37,19 @@ internal object Surfaces {
     }
 
     /** Opens the app on a screen: `note/<identifier>`, `note/<identifier>/later` (when should it speak again), `new` or empty (board). */
-    fun openIntent(ctx: Context, route: String): Intent =
-        (ctx.packageManager.getLaunchIntentForPackage(ctx.packageName) ?: Intent())
-            .setData(Uri.parse("perecix-notes:$route")) // without this, starting different notes would be the same
-            .putExtra(ROUTE, route)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    fun show(from: Activity, to: String) {
+        route = to
+        from.startActivity(
+            (from.packageManager.getLaunchIntentForPackage(from.packageName) ?: Intent())
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        )
+    }
 
-    fun open(ctx: Context, route: String): PendingIntent =
-        PendingIntent.getActivity(ctx, 0, openIntent(ctx, route), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    /** The same for the widgets and the notifications. */
+    fun open(ctx: Context, route: String): PendingIntent {
+        val i = Intent(ctx, OpenActivity::class.java).setData(Uri.parse("perecix-notes:$route")).putExtra("route", route)
+        return PendingIntent.getActivity(ctx, 0, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
 
     private fun notifications(ctx: Context, state: State) {
         val nm = NotificationManagerCompat.from(ctx)
@@ -81,6 +92,15 @@ internal object Surfaces {
                 Log.w("PerecixNotes", "no permission for notifications", e)
             }
         }
+    }
+}
+
+/** The invisible step between a widget or a notification and the app. */
+class OpenActivity : Activity() {
+    override fun onCreate(saved: Bundle?) {
+        super.onCreate(saved)
+        Surfaces.show(this, intent.getStringExtra("route").orEmpty())
+        finish()
     }
 }
 

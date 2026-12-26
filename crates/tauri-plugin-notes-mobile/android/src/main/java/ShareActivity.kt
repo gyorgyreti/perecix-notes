@@ -20,7 +20,7 @@ class ShareActivity : Activity() {
                 Surfaces.refresh(app)
                 if (state.signedIn) SyncWorker.soon(app)
             }.start()
-            startActivity(Surfaces.openIntent(this, "note/$id"))
+            Surfaces.show(this, "note/$id")
         }
         finish()
     }

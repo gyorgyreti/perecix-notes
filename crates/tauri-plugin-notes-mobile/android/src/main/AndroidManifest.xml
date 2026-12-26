@@ -60,6 +60,15 @@
       android:taskAffinity=""
       android:theme="@android:style/Theme.NoDisplay" />
 
+    <!-- Between a widget or a notification and the app. -->
+    <activity
+      android:name=".OpenActivity"
+      android:exported="false"
+      android:excludeFromRecents="true"
+      android:noHistory="true"
+      android:taskAffinity=""
+      android:theme="@android:style/Theme.NoDisplay" />
+
     <receiver android:name=".ActionReceiver" android:exported="false" />
 
     <receiver android:name=".BootReceiver" android:exported="true">

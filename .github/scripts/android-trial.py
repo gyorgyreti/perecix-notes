@@ -338,8 +338,16 @@ def use():
     press_back("from a note opened by a widget to the board", "^New note$")
     home()
 
+    # The same if the app is not running: Android gives its old window back, but the note has to be there.
+    stopped = lambda: wait("the app has stopped", lambda: (sh(f"am kill {PKG}"), time.sleep(1), not running())[-1])
+    stopped()
+    tap("^Dentist")
+    find("^Notes$")
+    press_back("from a note opened by a widget without a running app", "^New note$")
+    home()
+
     # The ✓ on the widget works even if the app is not running.
-    wait("the app has stopped", lambda: (sh(f"am kill {PKG}"), time.sleep(1), not running())[-1])
+    stopped()
     tap("^Done$")
     wait("the widget's ✓ button marked it done, without a running app", lambda: notes()["Dentist Tuesday 9:30"]["done"])
     time.sleep(3)
@@ -388,6 +396,7 @@ def kinds():
     shot("shared")
 
     # A reminder for tomorrow, set with the phone's own pickers.
+    sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
     tap("^Set a reminder$")
     now = datetime.datetime.strptime(sh("date +%Y-%m-%dT%H:%M").strip(), "%Y-%m-%dT%H:%M")
     day = now + datetime.timedelta(days=1)

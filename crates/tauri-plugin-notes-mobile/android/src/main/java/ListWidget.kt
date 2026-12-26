@@ -101,7 +101,7 @@ class RowActivity : Activity() {
             if (intent.getBooleanExtra("finish", false)) {
                 sendBroadcast(Intent(this, ActionReceiver::class.java).setAction(ActionReceiver.FINISH).putExtra("id", id))
             } else {
-                startActivity(Surfaces.openIntent(this, "note/$id"))
+                Surfaces.show(this, "note/$id")
             }
         }
         finish()
