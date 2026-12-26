@@ -240,4 +240,5 @@ def main():
     print(len(done), "checks passed")
 
 
-main()
+if __name__ == "__main__":
+    main()

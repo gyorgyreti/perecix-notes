@@ -2,6 +2,7 @@
 widget's ✓ button when the app is not running too. The parts don't need each other, so each can have an emulator of its
 own. Usage: android-trial.py <apk> <folder of the pictures> <start | sign-in | use>"""
 
+import datetime
 import json
 import os
 import re
@@ -344,6 +345,8 @@ def use():
     time.sleep(3)
     shot("widget-done")
 
+    kinds()
+
     # In Hungarian, in the night theme.
     sh("cmd uimode night yes")
     start()
@@ -361,6 +364,81 @@ def use():
     home()
     time.sleep(3)
     shot("home-screen-night")
+
+
+def kinds():
+    """A list, a reminder that comes while the app is not running, a text shared by another app, and the trash."""
+    keyboard = lambda: "mInputShown=true" in sh("dumpsys input_method")
+    start()
+    tap("^New note$")
+    tap("^List$")
+    wait("the keyboard is there", keyboard)
+    for item in ("Milk", "Bread"):
+        sh(f"input text {item}")
+        sh("input keyevent ENTER")
+    wait("the list is saved", lambda: "☐ Milk\n☐ Bread" in notes())
+    shot("list")
+    back_to_board()
+
+    # What another app shares.
+    sh(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'Shared%stext' -n {PKG}/{PKG}.mobile.ShareActivity".replace("%s", "\\ "))
+    wait("the shared text is a note", lambda: "Shared text" in notes())
+    wait("the app is in front", in_front)
+    find("Shared text")
+    shot("shared")
+
+    # A reminder for tomorrow, set with the phone's own pickers.
+    tap("^Set a reminder$")
+    now = datetime.datetime.strptime(sh("date +%Y-%m-%dT%H:%M").strip(), "%Y-%m-%dT%H:%M")
+    day = now + datetime.timedelta(days=1)
+    tap("^Day$")
+    if day.month != now.month:
+        tap("(?i)^next month$", later=1)
+    tap(f"^{day:%d %B %Y}$", later=1)
+    tap("(?i)^set$")
+    tap("^Time$")
+    tap("(?i)^set$", later=1)
+    shot("reminder")
+    tap("^Set it$")
+    find("tomorrow")
+    extras = lambda: json.loads(sh(f"cat {DATA}/extras.json"))["notes"].get(notes()["Shared text"]["id"], {})
+    wait("the reminder is saved", lambda: extras()["remind"]["v"]["at"].startswith(f"{day:%Y-%m-%d}"))
+    due = datetime.datetime.strptime(extras()["remind"]["v"]["at"], "%Y-%m-%dT%H:%M")
+    home()
+    wait("the alarm is set", lambda: "AlarmReceiver" in sh("dumpsys alarm"))
+    wait("the app has stopped", lambda: (sh(f"am kill {PKG}"), time.sleep(1), not running())[-1])
+    sh("settings put global auto_time 0")
+    sh(f"date {due - datetime.timedelta(seconds=5):%m%d%H%M%Y.%S}")
+    speaks = lambda: re.search(rf"NotificationRecord\(.*pkg={PKG}.*tag=due", sh("dumpsys notification --noredact"))
+    wait("the reminder speaks, without a running app", speaks, 40)
+    sh("cmd statusbar expand-notifications")
+    find("^Shared text$")
+    shot("reminder-speaks")
+    tap("(?i)^later$", later=0.5)
+    wait("Later opened the app", in_front)
+    tap("^In how long$")
+    wait("the keyboard is there", keyboard)
+    sh("input text 3")
+    shot("later")
+    tap("^Remind me ")
+    later = f"{due + datetime.timedelta(hours=3):%Y-%m-%dT%H}"
+    wait("it speaks again in 3 hours", lambda: extras()["remind"]["v"].get("later", "").startswith(later))
+    wait("its notification is gone", lambda: not speaks())
+
+    # Into the trash, and back.
+    back_to_board()
+    tap("^Shared text$", hold=900)
+    tap("^Delete$")
+    tap("^Delete$")
+    wait("the note is deleted", lambda: "Shared text" not in notes())
+    tap("^Trash")
+    find("^Shared text$")
+    shot("trash")
+    tap("^Bring back$")
+    wait("the note is back", lambda: "Shared text" in notes())
+    tap("^Notes")
+    sh("settings put global auto_time 1")
+    home()
 
 
 def main():

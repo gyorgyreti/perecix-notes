@@ -74,7 +74,7 @@
   async function made(id: string) {
     await load();
     if (route !== 'new') return;
-    const place = places.filter((p) => p.route === 'new').at(-1);
+    const place = places.filter((p) => p.route === 'new').pop();
     if (place) place.route = `note/${id}`;
     route = `note/${id}`;
   }

@@ -83,6 +83,7 @@
     position: relative;
     min-height: 124px;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     transition: opacity 0.25s;
   }
   .text {
