@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { api, KINDS, phone, PALETTE, type Kind, type Note, type Remind } from '../lib/api';
   import Chooser from '../lib/Chooser.svelte';
   import { app, t } from '../lib/info.svelte';
@@ -98,7 +98,13 @@
     standard = !k;
     // The time comes first, so the keyboard is not in the way.
     if (k === 'time') (document.activeElement as HTMLElement | null)?.blur();
-    else if (k === 'list') setTimeout(() => list?.focus());
+    else {
+      await tick();
+      if (k === 'list') list?.focus();
+      else area?.focus();
+      // The keyboard goes with the field it was opened for.
+      phone.keyboard().catch(() => {});
+    }
   }
   async function remind(r: Remind | null) {
     setting = false;

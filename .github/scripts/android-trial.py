@@ -381,7 +381,7 @@ def kinds():
     back_to_board()
 
     # What another app shares.
-    sh(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'Shared%stext' -n {PKG}/{PKG}.mobile.ShareActivity".replace("%s", "\\ "))
+    sh(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'Shared text' -n {PKG}/{PKG}.mobile.ShareActivity")
     wait("the shared text is a note", lambda: "Shared text" in notes())
     wait("the app is in front", in_front)
     find("Shared text")

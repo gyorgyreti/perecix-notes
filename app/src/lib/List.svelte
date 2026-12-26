@@ -197,7 +197,7 @@
       rows="1"
       placeholder={t('newItem')}
       aria-label={t('newItem')}
-      enterkeyhint="next"
+      enterkeyhint="enter"
       bind:value={fresh}
       use:grow={fresh}
       oninput={() => fresh.includes('\n') && add()}
