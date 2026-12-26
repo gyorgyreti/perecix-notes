@@ -2,7 +2,7 @@
 
 use std::sync::atomic::Ordering;
 
-use notes_core::model::PALETTE;
+use notes_core::model::{LIST, PALETTE, TIME};
 use notes_core::{Note, Patch};
 use perecix_desktop::autostart;
 use serde_json::json;
@@ -110,8 +110,16 @@ fn note_menu(app: &AppHandle, n: &Note) -> tauri::Result<Menu<Wry>> {
     for size in [10, 12, 14, 18, 24] {
         font = font.item(&check("font_size", size.to_string(), size.to_string(), n.font_size == size)?);
     }
+    let mut kind = SubmenuBuilder::new(app, tr("kind"));
+    for (value, key) in [("", "kind_standard"), (LIST, "kind_list"), (TIME, "kind_time")] {
+        kind = kind.item(&check("kind", value.into(), tr(key), n.kind == value)?);
+    }
     let text = |field: &str, label: String| MenuItemBuilder::with_id(id(field, String::new()), label).build(app);
     MenuBuilder::new(app)
+        .item(&kind.build()?)
+        .item(&text("remind", tr("remind"))?)
+        .item(&check("folded", (!n.folded).to_string(), tr("folded"), n.folded)?)
+        .separator()
         .items(&[&color.build()?, &rotation.build()?, &opacity.build()?, &font.build()?])
         .separator()
         .item(&check("topmost", (!n.topmost).to_string(), tr("topmost"), n.topmost)?)
@@ -146,10 +154,12 @@ pub fn on_event(app: &AppHandle, event: &str) {
             "opacity" => json!({ "opacity": number() / 100.0 }),
             "font_size" => json!({ "font_size": number() }),
             "topmost" => json!({ "topmost": value == "true" }),
+            "kind" => json!({ "kind": value }),
+            "folded" => json!({ "folded": value == "true" }),
             "hide" => json!({ "visible": false }),
-            "delete" => {
+            "delete" | "remind" => {
                 // The question appears on the note itself.
-                let _ = app.emit_to(format!("note-{id}").as_str(), "ask-delete", ());
+                let _ = app.emit_to(format!("note-{id}").as_str(), format!("ask-{field}").as_str(), ());
                 return;
             }
             _ => return,

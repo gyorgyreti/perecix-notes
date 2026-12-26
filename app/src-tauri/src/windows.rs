@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::{Duration, Instant};
 
-use notes_core::geometry::{self, Rect, Screen};
+use notes_core::geometry::{self, Screen};
 use notes_core::resume::ResumeDetector;
 use notes_core::{now, Look, Note, Patch};
 use parking_lot::Mutex;
@@ -131,12 +131,12 @@ fn place(app: &AppHandle, w: &WebviewWindow, n: &Note) {
 }
 
 fn same_place(a: &Note, b: &Note) -> bool {
-    (a.x, a.y, a.w, a.h, a.rotation) == (b.x, b.y, b.w, b.h, b.rotation)
+    (a.x, a.y, a.w, a.h, a.rotation, a.folded, a.due) == (b.x, b.y, b.w, b.h, b.rotation, b.folded, b.due)
 }
 
 fn refresh(app: &AppHandle, id: &str) {
     let st = app.state::<AppState>();
-    let note = st.store.lock().get(id).filter(|n| n.visible).cloned();
+    let note = st.store.lock().get(id).filter(|n| n.visible || n.due).cloned();
     let Some(mut note) = note else {
         st.windows.map.lock().remove(id);
         if let Some(w) = window(app, id) {
@@ -144,7 +144,9 @@ fn refresh(app: &AppHandle, id: &str) {
         }
         return;
     };
-    let hidden = st.hidden_all.load(Ordering::SeqCst);
+    // One whose reminder speaks is seen even if it is hidden, alone or with the others, and it is above every window.
+    let hidden = st.hidden_all.load(Ordering::SeqCst) && !note.due;
+    let on_top = note.topmost || note.due;
 
     // The name of a window just closed may still be taken: we wait until it is gone.
     for _ in 0..40 {
@@ -195,12 +197,13 @@ fn refresh(app: &AppHandle, id: &str) {
         let mut map = st.windows.map.lock();
         let Some(s) = map.get_mut(id) else { return };
         // While dragging and resizing, the window's place belongs to the user.
+        let speaks = note.due && !s.geom.due;
         let moved = s.drag.is_none() && s.start.is_none() && !same_place(&s.geom, &note);
         if moved {
             s.geom = Note { text: String::new(), ..note.clone() };
         }
         let visible = s.ready && !hidden;
-        let topmost = (visible && s.topmost != Some(note.topmost)).then_some(note.topmost);
+        let topmost = (visible && (speaks || s.topmost != Some(on_top))).then_some(on_top);
         if topmost.is_some() {
             s.topmost = topmost;
         }
@@ -293,7 +296,7 @@ fn end_drag(app: &AppHandle, id: &str) {
         let mut map = st.windows.map.lock();
         let Some(win) = map.get_mut(id) else { return };
         win.drag = None;
-        let pos = ((lx - win.geom.w as f64 / 2.0).round() as i32, (ly - win.geom.h as f64 / 2.0).round() as i32);
+        let pos = geometry::pos_of_center(&win.geom, lx, ly);
         (win.geom.x, win.geom.y) = (Some(pos.0), Some(pos.1));
         pos
     };
@@ -315,6 +318,12 @@ pub fn layout(app: &AppHandle, id: &str, w: i32, h: i32, rotation: f64, commit: 
             (g.x, g.y, g.w, g.h) = (Some(x), Some(y), nw, nh);
         }
         g.rotation = look.rotation.unwrap_or(start.rotation);
+        if g.is_flat() {
+            // A folded one turns around the middle of what is seen of it.
+            let (cx, cy) = geometry::center(&start);
+            let (x, y) = geometry::pos_of_center(&g, cx, cy);
+            (g.x, g.y) = (Some(x), Some(y));
+        }
         s.geom = g.clone();
         if commit {
             s.start = None;
@@ -366,19 +375,6 @@ pub fn new_near_cursor(app: &AppHandle, edge: f64) {
     st.windows.send(Job::Edit(n.id));
 }
 
-/// A new note next to an existing one, with the same look.
-pub fn new_near(app: &AppHandle, id: &str) {
-    let st = app.state::<AppState>();
-    let Some(n) = st.store.lock().get(id).cloned() else { return };
-    let screens = st.windows.screens(app);
-    let (cx, cy) = geometry::center(&n);
-    let area = geometry::screen_at(&screens, cx, cy).map(|s| s.logical_work()).unwrap_or(Rect::new(0.0, 0.0, 1280.0, 720.0));
-    let (x, y) = geometry::clamp_into(area, n.x.unwrap_or(0) as f64 + 40.0, n.y.unwrap_or(0) as f64 + 40.0, n.w, n.h, 0.0);
-    let look = Look { x: Some(x), y: Some(y), rotation: None, ..Look::of(&n) };
-    let new = state::create_note(app, &Patch { look, ..Patch::default() });
-    st.windows.send(Job::Edit(new.id));
-}
-
 // --- watchers ---
 
 /// Perecix Capture hides the notes for the moment of a picture. If it was stopped just then, they come back from here.
@@ -428,10 +424,15 @@ fn keep_topmost(app: &AppHandle) {
 fn watch_mouse(app: &AppHandle) {
     let st = app.state::<AppState>();
     let mut screens_at = Instant::now();
+    let mut tick_at = Instant::now();
     #[cfg(windows)]
     let (mut out, mut out_at) = (false, Instant::now());
     loop {
         std::thread::sleep(Duration::from_millis(30));
+        if tick_at.elapsed() > Duration::from_secs(1) {
+            tick_at = Instant::now();
+            state::tick(app);
+        }
         if screens_at.elapsed() > Duration::from_secs(3) {
             screens_at = Instant::now();
             let s = native::screens(app);
@@ -466,6 +467,7 @@ fn watch_mouse(app: &AppHandle) {
             if !w.shown {
                 continue;
             }
+            let clickthrough = clickthrough && !w.geom.due;
             let want = clickthrough || !geometry::hit(&w.geom, x, y);
             if want != w.through && (clickthrough || w.start.is_none() && down != Some(true)) {
                 w.through = want;

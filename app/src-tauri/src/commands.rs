@@ -1,5 +1,6 @@
 //! The commands the interface can call.
 
+use notes_core::store::Trashed;
 use notes_core::{Note, Patch};
 use perecix_desktop::{autostart, updater};
 use serde_json::Value;
@@ -50,8 +51,24 @@ pub fn delete_note(app: AppHandle, id: String) {
 }
 
 #[tauri::command(async)]
-pub fn new_near(app: AppHandle, id: String) {
-    windows::new_near(&app, &id);
+pub fn finish_note(app: AppHandle, id: String) {
+    state::finish_note(&app, &id);
+}
+
+#[tauri::command]
+pub fn list_trash(st: S) -> Vec<Trashed> {
+    st.store.lock().trash()
+}
+
+#[tauri::command(async)]
+pub fn restore_note(app: AppHandle, id: String) {
+    state::restore_note(&app, &id);
+}
+
+/// Deletes notes of the trash for good.
+#[tauri::command(async)]
+pub fn purge_notes(app: AppHandle, ids: Vec<String>) {
+    state::purge_notes(&app, &ids);
 }
 
 #[tauri::command(async)]
