@@ -224,6 +224,7 @@
     min-width: 4.2em;
     padding: 0.2em 0.5em;
     border: 1px solid rgb(0 0 0 / 0.28);
+    background-clip: padding-box;
     text-align: left;
     vertical-align: top;
     font-weight: inherit;

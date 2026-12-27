@@ -1,6 +1,6 @@
 <script lang="ts" module>
-  /** Its size on a computer with a panel open, and without one. */
-  export const BAR = { w: 508, h: 150, closed: 70 };
+  /** Its size on a computer: with everything open, and how high its parts are. */
+  export const BAR = { w: 508, h: 181, rows: 70, table: 31, panel: 80 };
 </script>
 
 <script lang="ts">
@@ -8,8 +8,10 @@
   import { api } from './api';
   import { t } from './info.svelte';
   import { address } from './rich';
+  import { acts, tableAt } from './table';
 
-  // The two rows of buttons of a complex note. What has choices opens a panel on the side away from the note, inside the
+  // The two rows of buttons of a complex note, and a third one while the cursor is in a table: that is on the side away from
+  // the note, so the others stay where they are. What has choices opens a panel on the side away from the note, inside the
   // bar's own window: a list of the system would take the cursor from the note.
   let {
     editor,
@@ -17,15 +19,14 @@
     below = false,
     touch = false,
     onImage,
-    onPanel,
-  }: { editor: Editor; size: number; below?: boolean; touch?: boolean; onImage: () => void; onPanel?: (open: boolean) => void } = $props();
+    onHeight,
+  }: { editor: Editor; size: number; below?: boolean; touch?: boolean; onImage: () => void; onHeight?: (h: number) => void } = $props();
 
-  type Panel = '' | 'font' | 'size' | 'color' | 'mark' | 'style' | 'table' | 'link';
+  type Panel = '' | 'font' | 'size' | 'color' | 'mark' | 'style' | 'table' | 'cell' | 'link';
   type Key = Parameters<typeof t>[0];
   let panel = $state<Panel>('');
   let link = $state('');
   let over = $state([0, 0]);
-  $effect(() => onPanel?.(!!panel));
 
   // What is on at the cursor.
   let rev = $state(0);
@@ -42,12 +43,18 @@
       font: FONTS.find((f) => f[1] === (style.fontFamily ?? '')) ?? FONTS[0],
       size: SIZES.find((s) => `${s}em` === style.fontSize) ?? 1,
       heading: ([1, 2, 3] as const).find((level) => editor.isActive('heading', { level })) ?? 0,
-      table: editor.isActive('table'),
+      table: tableAt(editor),
       href: (editor.getAttributes('link').href as string | undefined) ?? '',
       undo: editor.can().undo(),
       redo: editor.can().redo(),
       is: (name: string | Record<string, unknown>) => editor.isActive(name as string),
     };
+  });
+
+  $effect(() => onHeight?.(BAR.rows + (now.table ? BAR.table : 0) + (panel ? BAR.panel : 0)));
+  // The panel of something that is not there any more.
+  $effect(() => {
+    if (now.table ? panel === 'table' : panel === 'cell') panel = '';
   });
 
   const FONTS: [string, string][] = [
@@ -80,6 +87,21 @@
     image: 'M4 5h16v14H4zM4 16l5-5 4 4 2.500-2.500L20 17M15.500 9h.01',
     link: 'M10 14a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.700-5.700L12 7M14 10a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.700 5.700L12 17',
     line: 'M4 12h16',
+    rowAbove: 'M4 14h16v6H4zM12 3v7M8.500 6.500h7',
+    rowBelow: 'M4 4h16v6H4zM12 14v7M8.500 17.500h7',
+    colLeft: 'M14 4h6v16h-6zM6.500 8.500v7M3 12h7',
+    colRight: 'M4 4h6v16H4zM17.500 8.500v7M14 12h7',
+    rowUp: 'M4 15h16v5H4zM12 11V3M8.500 6.500L12 3l3.500 3.500',
+    rowDown: 'M4 4h16v5H4zM12 13v8M8.500 17.500L12 21l3.500-3.500',
+    colBack: 'M15 4h5v16h-5zM11 12H3M6.500 8.500L3 12l3.500 3.500',
+    colOn: 'M4 4h5v16H4zM13 12h8M17.500 8.500L21 12l-3.500 3.500',
+    rowDel: 'M4 4h16v6H4zM9 14.500l6 6M15 14.500l-6 6',
+    colDel: 'M4 4h6v16H4zM14.500 9l6 6M20.500 9l-6 6',
+    head: 'M4 5h16v14H4zM4 11h16M5 8h14',
+    merge: 'M3 5h18v14H3zM6 12h4M8.500 9.500L11 12l-2.500 2.500M18 12h-4M15.500 9.500L13 12l2.500 2.500',
+    split: 'M3 5h18v14H3zM12 5v14M8.500 9.500L6 12l2.500 2.500M15.500 9.500L18 12l-2.500 2.500',
+    bucket: 'M5 10l7-7 7 7-6.500 6.500h-1zM5.500 10h13M9 6L7 4',
+    tableDel: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
     down: 'm7 10 5 5 5-5',
   };
 
@@ -140,13 +162,8 @@
           <button class="w" onclick={() => api.openLink(now.href)}>{t('linkOpen')}</button>
           <button class="w" onclick={() => chosen(() => run().extendMarkRange('link').unsetLink().run())}>{t('linkRemove')}</button>
         {/if}
-      {:else if now.table}
-        <button class="w" onclick={() => run().addRowAfter().run()}>{t('rowAdd')}</button>
-        <button class="w" onclick={() => run().addColumnAfter().run()}>{t('colAdd')}</button>
-        <button class="w" onclick={() => run().deleteRow().run()}>{t('rowDel')}</button>
-        <button class="w" onclick={() => run().deleteColumn().run()}>{t('colDel')}</button>
-        <button class="w" onclick={() => run().toggleHeaderRow().run()}>{t('headRow')}</button>
-        <button class="w" onclick={() => chosen(() => run().deleteTable().run())}>{t('tableDel')}</button>
+      {:else if panel === 'cell'}
+        {#each MARKS as c}<button class="c" title={c ? undefined : t('noColor')} aria-label={c || t('noColor')} aria-pressed={now.table?.color === c} onclick={() => chosen(() => run().setCellAttribute('background', c || null).run())}><span style="background:{c || 'none'}">{c ? '' : '×'}</span></button>{/each}
       {:else}
         <div class="grid" role="group" onpointerleave={() => (over = [0, 0])}>
           {#each [1, 2, 3, 4] as r}
@@ -187,11 +204,34 @@
       {@render tool('indentLess', false, () => run().liftListItem(list).run(), P.less, !now.is(list))}
       {@render tool('indentMore', false, () => run().sinkListItem(list).run(), P.more, !now.is(list))}
       <i></i>
-      <button class="i" title={t('table')} aria-label={t('table')} aria-pressed={now.table} aria-expanded={panel === 'table'} onclick={() => open('table')}>{@render svg(P.table)}</button>
+      <button class="i" title={t('table')} aria-label={t('table')} aria-pressed={!!now.table} disabled={!!now.table} aria-expanded={panel === 'table'} onclick={() => open('table')}>{@render svg(P.table)}</button>
       {@render tool('image', false, onImage, P.image)}
       <button class="i" title={t('link')} aria-label={t('link')} aria-pressed={!!now.href} aria-expanded={panel === 'link'} onclick={() => open('link')}>{@render svg(P.link)}</button>
       {@render tool('line', false, () => run().setHorizontalRule().run(), P.line)}
     </div>
+    {#if now.table}
+      {@const can = now.table}
+      <div class="table" role="group" aria-label={t('table')}>
+        {@render tool('rowAbove', false, () => run().addRowBefore().run(), P.rowAbove, !can.above)}
+        {@render tool('rowBelow', false, () => run().addRowAfter().run(), P.rowBelow)}
+        {@render tool('colLeft', false, () => run().addColumnBefore().run(), P.colLeft)}
+        {@render tool('colRight', false, () => run().addColumnAfter().run(), P.colRight)}
+        <i></i>
+        {@render tool('rowUp', false, () => run().command(acts.rowUp).run(), P.rowUp, !can.rowUp)}
+        {@render tool('rowDown', false, () => run().command(acts.rowDown).run(), P.rowDown, !can.rowDown)}
+        {@render tool('colBack', false, () => run().command(acts.colBack).run(), P.colBack, !can.colBack)}
+        {@render tool('colOn', false, () => run().command(acts.colOn).run(), P.colOn, !can.colOn)}
+        <i></i>
+        {@render tool('headRow', can.header, () => run().toggleHeaderRow().run(), P.head)}
+        {@render tool('cellMerge', false, () => run().command(acts.merge).run(), P.merge, !can.merge)}
+        {@render tool('cellSplit', false, () => run().splitCell().run(), P.split, !can.split)}
+        <button class="i" title={t('cellColor')} aria-label={t('cellColor')} aria-expanded={panel === 'cell'} onclick={() => open('cell')}><span class="fill" style="border-color:{can.color || '#fff'}">{@render svg(P.bucket)}</span></button>
+        <i></i>
+        {@render tool('rowDel', false, () => run().deleteRow().run(), P.rowDel, !can.rowDel)}
+        {@render tool('colDel', false, () => run().deleteColumn().run(), P.colDel, !can.colDel)}
+        {@render tool('tableDel', false, () => run().deleteTable().run(), P.tableDel)}
+      </div>
+    {/if}
   </div>
 </div>
 
@@ -227,6 +267,12 @@
     display: flex;
     align-items: center;
     gap: 1px;
+  }
+  .rows > .table {
+    order: -1;
+  }
+  .below .rows > .table {
+    order: 0;
   }
   .rows i {
     width: 1px;
@@ -264,7 +310,9 @@
   button[aria-expanded='true'] {
     background: rgb(255 255 255 / 0.24);
   }
+  /* A press on one that is off would take the cursor from the note; this way the bar gets it. */
   button:disabled {
+    pointer-events: none;
     opacity: 0.35;
   }
   button:focus-visible {
@@ -304,6 +352,10 @@
     padding: 0 5px;
     border-radius: 3px;
     color: #26282b;
+  }
+  .fill {
+    display: grid;
+    border-bottom: 3px solid;
   }
   .w {
     height: 30px;
