@@ -33,6 +33,8 @@ impl Host for Tab {
     }
     fn made(&self, w: &WebviewWindow) {
         native::prepare(w);
+        #[cfg(windows)]
+        native::above_notes(w);
     }
 }
 
