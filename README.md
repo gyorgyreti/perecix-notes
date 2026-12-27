@@ -11,7 +11,7 @@ phone. Available in English and Hungarian.
 - `app/src`: the interface (Svelte + TypeScript): the note and the main window, the phone's in the `phone` folder
 - `crates/tauri-plugin-notes-mobile`: the Android widgets, notifications and the background sync (Kotlin)
 - [perecix-common](https://github.com/gyorgyreti/perecix-common): what the Perecix apps have in common (the tab at the edge of
-  the screen, the logo, the colours, updating, starting with the system) is in a repository of its own
+  the screen, the parts of the main window and the settings, the logo, the colours, updating, starting with the system) is in a repository of its own
 - `.github/workflows`: GitHub builds and releases the installers with these
 
 ## Installing

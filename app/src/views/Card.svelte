@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import Card from 'perecix-common/Card.svelte';
+  import Confirm from 'perecix-common/Confirm.svelte';
   import type { Editor } from '@tiptap/core';
   import { api, KINDS, PALETTE, type Kind, type Note, type Remind } from '../lib/api';
   import { t } from '../lib/info.svelte';
@@ -58,8 +60,8 @@
   });
 </script>
 
-<article class:off={!note.visible && !note.done} class:done={note.done}>
-  <div class="paper" style="background:{note.color}">
+<Card more={open && !note.done ? look : undefined}>
+  <div class="paper" class:off={!note.visible && !note.done} class:done={note.done} style="background:{note.color}">
     {#if note.remind}<div class="when"><When {note} onClick={note.due || note.done ? undefined : () => (setting = !setting)} /></div>{/if}
     {#if kind === 'list'}
       <div class="list" inert={note.done}><List text={shown.text} size={14} onChange={(text) => change({ text }, 350)} onBlur={save} /></div>
@@ -80,14 +82,10 @@
       {#key note.due}<Reminder {note} onSet={remind} onDone={() => api.finish(note.id)} onClose={setting ? () => (setting = false) : undefined} />{/key}
     {/if}
   </div>
-  {#if asking}
-    <div class="row ask" role="alertdialog" aria-label={t('askDelete')}>
-      <span>{t('askDelete')}</span>
-      <button class="btn small" onclick={() => (asking = false)}>{t('cancel')}</button>
-      <button class="btn small danger" onclick={() => api.remove(note.id)}>{t('remove')}</button>
-    </div>
-  {:else}
-    <div class="row">
+  {#snippet foot()}
+    {#if asking}
+      <Confirm text={t('askDelete')} yes={t('remove')} no={t('cancel')} onyes={() => api.remove(note.id)} onno={() => (asking = false)} />
+    {:else}
       {#if note.done}
         <button class="btn small" onclick={() => api.update(note.id, { done: false, visible: true })}><Icon name="restore" size={14} />{t('undo')}</button>
       {:else}
@@ -95,38 +93,33 @@
       {/if}
       <span class="grow"></span>
       {#if !note.done}
-        {#if !note.due}<button class="icon-btn" class:active={setting} title={t('addRemind')} aria-label={t('addRemind')} aria-expanded={setting} onclick={() => (setting = !setting)}><Icon name="bell" /></button>{/if}
+        {#if !note.due}<button class="icon-btn" class:on={setting} title={t('addRemind')} aria-label={t('addRemind')} aria-expanded={setting} onclick={() => (setting = !setting)}><Icon name="bell" /></button>{/if}
         <button class="icon-btn" title={t(note.visible ? 'hide' : 'show')} aria-label={t(note.visible ? 'hide' : 'show')} onclick={() => api.update(note.id, { visible: !note.visible })}><Icon name={note.visible ? 'eye-off' : 'eye'} /></button>
-        <button class="icon-btn" class:active={open} title={t('look')} aria-label={t('look')} aria-expanded={open} onclick={() => (open = !open)}><Icon name="sliders" /></button>
+        <button class="icon-btn" class:on={open} title={t('look')} aria-label={t('look')} aria-expanded={open} onclick={() => (open = !open)}><Icon name="sliders" /></button>
       {/if}
       <button class="icon-btn" title={t('remove')} aria-label={t('remove')} onclick={() => (asking = true)}><Icon name="trash" /></button>
+    {/if}
+  {/snippet}
+</Card>
+
+{#snippet look()}
+  <div class="look">
+    <label class="pick">{t('kind')}<select class="input" value={kind} onchange={(e) => api.update(note.id, { kind: e.currentTarget.value })}>{#each KINDS as k}<option value={k}>{t(KIND_TEXT[k])}</option>{/each}</select></label>
+    <div class="swatches">
+      {#each PALETTE as c, i}
+        <button style="background:{c}" class:sel={note.color === c} title={t(COLORS[i])} aria-label={t(COLORS[i])} aria-pressed={note.color === c} onclick={() => api.update(note.id, { color: c })}></button>
+      {/each}
     </div>
-  {/if}
-  {#if open && !note.done}
-    <div class="look">
-      <label class="pick">{t('kind')}<select class="input" value={kind} onchange={(e) => api.update(note.id, { kind: e.currentTarget.value })}>{#each KINDS as k}<option value={k}>{t(KIND_TEXT[k])}</option>{/each}</select></label>
-      <div class="swatches">
-        {#each PALETTE as c, i}
-          <button style="background:{c}" class:sel={note.color === c} title={t(COLORS[i])} aria-label={t(COLORS[i])} aria-pressed={note.color === c} onclick={() => api.update(note.id, { color: c })}></button>
-        {/each}
-      </div>
-      <label>{t('fontSize')}<input type="range" min="8" max="36" value={shown.font_size} oninput={(e) => change({ font_size: +e.currentTarget.value }, 80)} /><output>{shown.font_size}</output></label>
-      <label>{t('opacity')}<input type="range" min="20" max="100" step="5" value={Math.round(shown.opacity * 100)} oninput={(e) => change({ opacity: +e.currentTarget.value / 100 }, 80)} /><output>{Math.round(shown.opacity * 100)}%</output></label>
-      <label>{t('rotation')}<input type="range" min="-45" max="45" step="0.5" value={shown.rotation} oninput={(e) => change({ rotation: +e.currentTarget.value }, 80)} /><output>{shown.rotation}°</output></label>
-      <label class="check"><input type="checkbox" checked={note.topmost} onchange={(e) => api.update(note.id, { topmost: e.currentTarget.checked })} />{t('topmost')}</label>
-      <label class="check"><input type="checkbox" checked={note.folded} onchange={(e) => api.update(note.id, { folded: e.currentTarget.checked })} />{t('fold')}</label>
-      <button class="btn small" onclick={() => api.resetPosition(note.id)}>{t('resetPosition')}</button>
-    </div>
-  {/if}
-</article>
+    <label>{t('fontSize')}<input type="range" min="8" max="36" value={shown.font_size} oninput={(e) => change({ font_size: +e.currentTarget.value }, 80)} /><output>{shown.font_size}</output></label>
+    <label>{t('opacity')}<input type="range" min="20" max="100" step="5" value={Math.round(shown.opacity * 100)} oninput={(e) => change({ opacity: +e.currentTarget.value / 100 }, 80)} /><output>{Math.round(shown.opacity * 100)}%</output></label>
+    <label>{t('rotation')}<input type="range" min="-45" max="45" step="0.5" value={shown.rotation} oninput={(e) => change({ rotation: +e.currentTarget.value }, 80)} /><output>{shown.rotation}°</output></label>
+    <label class="check"><input type="checkbox" checked={note.topmost} onchange={(e) => api.update(note.id, { topmost: e.currentTarget.checked })} />{t('topmost')}</label>
+    <label class="check"><input type="checkbox" checked={note.folded} onchange={(e) => api.update(note.id, { folded: e.currentTarget.checked })} />{t('fold')}</label>
+    <button class="btn small" onclick={() => api.resetPosition(note.id)}>{t('resetPosition')}</button>
+  </div>
+{/snippet}
 
 <style>
-  article {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    overflow: hidden;
-  }
   .paper {
     display: flex;
     flex-direction: column;
@@ -161,29 +154,15 @@
     color: #333;
     line-height: 1.5;
   }
-  .off .paper {
+  .off {
     opacity: 0.6;
   }
-  .done .paper > textarea {
+  .done > textarea {
     text-decoration: line-through;
     text-decoration-color: rgb(0 0 0 / 0.35);
   }
-  .done .paper {
+  .done {
     opacity: 0.6;
-  }
-  .row {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    min-height: 46px;
-    padding: 7px 8px 7px 10px;
-  }
-  .ask {
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .ask span {
-    flex: 1 1 120px;
   }
   .grow {
     flex: 1;
@@ -191,13 +170,7 @@
   .ok {
     color: var(--accent-ink);
   }
-  .active {
-    background: var(--accent-soft);
-    color: var(--accent-ink);
-  }
   .look {
-    border-top: 1px solid var(--border);
-    padding: 12px;
     display: grid;
     gap: 10px;
     font-size: 13px;

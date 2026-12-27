@@ -1,5 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import AboutCard from 'perecix-common/AboutCard.svelte';
+  import SettingsBlock from 'perecix-common/SettingsBlock.svelte';
+  import SettingsCard from 'perecix-common/SettingsCard.svelte';
+  import SettingsPage from 'perecix-common/SettingsPage.svelte';
+  import SettingsRow from 'perecix-common/SettingsRow.svelte';
   import { api, errText, type HotkeyAction, type Settings, type SyncStatus } from '../lib/api';
   import { app, t } from '../lib/info.svelte';
   import type { Key } from '../lib/i18n';
@@ -45,168 +50,84 @@
   const time = (v: number) => new Date(v * 1000).toLocaleTimeString(app.info.lang, { hour: '2-digit', minute: '2-digit' });
 </script>
 
-<h1>{t('settings')}</h1>
-<div class="tabs" role="group" aria-label={t('settingsPages')}>
-  {#each PAGES as p}<button class:active={page === p} aria-current={page === p ? 'page' : undefined} onclick={() => onPage(p)}>{t(p)}</button>{/each}
-</div>
+<SettingsPage title={t('settings')} pages={PAGES.map((id) => ({ id, text: t(id) }))} page={page as (typeof PAGES)[number]} onpage={onPage}>
+  {#if error}<p class="error" role="alert">{error}</p>{/if}
 
-{#if error}<p class="error" role="alert">{error}</p>{/if}
-
-{#if page === 'general'}
-  <section>
-    <label class="line"><span>{t('language')}</span>
-      <select class="input" value={s.language} onchange={(e) => set({ language: e.currentTarget.value as Settings['language'] })}>
-        <option value="system">{t('system')}</option><option value="hu">Magyar</option><option value="en">English</option>
-      </select>
-    </label>
-    <label class="line"><span>{t('theme')}</span>
-      <select class="input" value={s.theme} onchange={(e) => set({ theme: e.currentTarget.value as Settings['theme'] })}>
-        <option value="system">{t('system')}</option><option value="light">{t('light')}</option><option value="dark">{t('dark')}</option>
-      </select>
-    </label>
-    <label class="line"><span>{t('autostart')}<small>{t('autostartHint')}</small></span>
-      <input type="checkbox" checked={autostart} onchange={(e) => { const on = e.currentTarget.checked; run('', async () => { await api.setAutostart(on); autostart = on; }); }} />
-    </label>
-    <label class="line"><span>{t('edgeTab')}<small>{t('edgeTabHint')}</small></span>
-      <input type="checkbox" checked={s.tab.visible} onchange={(e) => set({ tab: { ...s.tab, visible: e.currentTarget.checked } })} />
-    </label>
-    <label class="line"><span>{t('tooltips')}<small>{t('tooltipsHint')}</small></span>
-      <input type="checkbox" checked={s.tooltips} onchange={(e) => set({ tooltips: e.currentTarget.checked })} />
-    </label>
-  </section>
-{:else if page === 'shortcuts'}
-  <p class="muted">{t('shortcutsHint')}</p>
-  <section>
-    {#each KEYS as k}
-      <label class="line"><span>{t(k.name)}<small>{t(k.hint)}</small>
-          {#if app.info.hotkeys_taken.includes(k.action)}<small class="error">{t('taken')}</small>{/if}</span>
-        <select class="input" value={s[`hotkey_${k.action}`]} onchange={(e) => set({ [`hotkey_${k.action}`]: e.currentTarget.value })}>
-          {#each [`${base[0]}+${k.letter}`, `${base[1]}+${k.letter}`, `ctrl+shift+${k.f}`] as c}<option value={c}>{label(c)}</option>{/each}
-          <option value="">{t('off')}</option>
+  {#if page === 'general'}
+    <SettingsCard>
+      <SettingsRow text={t('language')}>
+        <select class="input" value={s.language} onchange={(e) => set({ language: e.currentTarget.value as Settings['language'] })}>
+          <option value="system">{t('system')}</option><option value="hu">Magyar</option><option value="en">English</option>
         </select>
-      </label>
-    {/each}
-  </section>
-{:else if page === 'sync'}
-  <section class="pad">
-    {#if !sync?.available}
-      <p>{t('noClient')}</p>
-    {:else if sync.signed_in}
-      <p>{t('signedIn')}: <b>{sync.email}</b></p>
-      <p class:error={sync.error} class:muted={!sync.error}>
-        {#if sync.error}{t(sync.error)}{:else if sync.last_sync}{t('lastSync')}: {time(sync.last_sync)}{:else}{t('syncing')}{/if}
-      </p>
-      {#if askLogout}
-        <p>{t('logoutAsk')}</p>
-        <div class="btns">
-          <button class="btn" onclick={() => (askLogout = false)}>{t('cancel')}</button>
-          <button class="btn primary" onclick={() => run('logout', api.logout).then(() => (askLogout = false))}>{t('logout')}</button>
-        </div>
-      {:else}
-        <div class="btns">
-          <button class="btn" disabled={sync.busy} onclick={api.syncNow}>{t('syncNow')}</button>
-          <button class="btn" onclick={() => (askLogout = true)}>{t('logout')}</button>
-        </div>
-      {/if}
-    {:else}
-      {#if sync.need_relogin}<p class="error">{t('needRelogin')} ({sync.email})</p>{/if}
-      <p>{t('syncIntro')}</p>
-      <div class="btns">
-        <button class="btn primary" disabled={busy === 'login'} onclick={() => run('login', api.login)}>{t(busy === 'login' ? 'loginWait' : 'login')}</button>
-      </div>
-    {/if}
-  </section>
-{:else}
-  <section class="pad">
-    <p><b>Perecix Notes</b> · {t('version')} {app.info.version}</p>
-    <p class="muted">{t('license')}</p>
-    <div class="btns">
-      <button class="btn" disabled={busy === 'update'} onclick={() => run('update', async () => { if (!(await api.updateCheck())) message = t('upToDate'); })}>{t(busy === 'update' ? 'checking' : 'checkUpdate')}</button>
-      <button class="btn" onclick={api.quit}>{t('quit')}</button>
-    </div>
-  </section>
-{/if}
-{#if message}<p class="message" role="status">{message}</p>{/if}
+      </SettingsRow>
+      <SettingsRow text={t('theme')}>
+        <select class="input" value={s.theme} onchange={(e) => set({ theme: e.currentTarget.value as Settings['theme'] })}>
+          <option value="system">{t('system')}</option><option value="light">{t('light')}</option><option value="dark">{t('dark')}</option>
+        </select>
+      </SettingsRow>
+      <SettingsRow text={t('autostart')} hint={t('autostartHint')}>
+        <input type="checkbox" checked={autostart} onchange={(e) => { const on = e.currentTarget.checked; run('', async () => { await api.setAutostart(on); autostart = on; }); }} />
+      </SettingsRow>
+      <SettingsRow text={t('edgeTab')} hint={t('edgeTabHint')}>
+        <input type="checkbox" checked={s.tab.visible} onchange={(e) => set({ tab: { ...s.tab, visible: e.currentTarget.checked } })} />
+      </SettingsRow>
+      <SettingsRow text={t('tooltips')} hint={t('tooltipsHint')}>
+        <input type="checkbox" checked={s.tooltips} onchange={(e) => set({ tooltips: e.currentTarget.checked })} />
+      </SettingsRow>
+    </SettingsCard>
+  {:else if page === 'shortcuts'}
+    <SettingsCard hint={t('shortcutsHint')}>
+      {#each KEYS as k}
+        <SettingsRow text={t(k.name)} hint={t(k.hint)} error={app.info.hotkeys_taken.includes(k.action) ? t('taken') : ''}>
+          <select class="input" value={s[`hotkey_${k.action}`]} onchange={(e) => set({ [`hotkey_${k.action}`]: e.currentTarget.value })}>
+            {#each [`${base[0]}+${k.letter}`, `${base[1]}+${k.letter}`, `ctrl+shift+${k.f}`] as c}<option value={c}>{label(c)}</option>{/each}
+            <option value="">{t('off')}</option>
+          </select>
+        </SettingsRow>
+      {/each}
+    </SettingsCard>
+  {:else if page === 'sync'}
+    <SettingsCard>
+      <SettingsBlock>
+        {#if !sync?.available}
+          <p>{t('noClient')}</p>
+        {:else if sync.signed_in}
+          <p>{t('signedIn')}: <b>{sync.email}</b></p>
+          <p class:error={sync.error} class:muted={!sync.error}>
+            {#if sync.error}{t(sync.error)}{:else if sync.last_sync}{t('lastSync')}: {time(sync.last_sync)}{:else}{t('syncing')}{/if}
+          </p>
+          {#if askLogout}
+            <p>{t('logoutAsk')}</p>
+            <div class="btns">
+              <button class="btn" onclick={() => (askLogout = false)}>{t('cancel')}</button>
+              <button class="btn primary" onclick={() => run('logout', api.logout).then(() => (askLogout = false))}>{t('logout')}</button>
+            </div>
+          {:else}
+            <div class="btns">
+              <button class="btn" disabled={sync.busy} onclick={api.syncNow}>{t('syncNow')}</button>
+              <button class="btn" onclick={() => (askLogout = true)}>{t('logout')}</button>
+            </div>
+          {/if}
+        {:else}
+          {#if sync.need_relogin}<p class="error">{t('needRelogin')} ({sync.email})</p>{/if}
+          <p>{t('syncIntro')}</p>
+          <button class="btn primary" disabled={busy === 'login'} onclick={() => run('login', api.login)}>{t(busy === 'login' ? 'loginWait' : 'login')}</button>
+        {/if}
+      </SettingsBlock>
+    </SettingsCard>
+  {:else}
+    <AboutCard
+      app="Perecix Notes" version="{t('version').toLowerCase()} {app.info.version}" license={t('license')} result={message}
+      checkLabel={t(busy === 'update' ? 'checking' : 'checkUpdate')} busy={busy === 'update'} quitLabel={t('quit')}
+      oncheck={() => run('update', async () => { if (!(await api.updateCheck())) message = t('upToDate'); })} onquit={api.quit}
+    />
+  {/if}
+</SettingsPage>
 
 <style>
-  h1 {
-    font-size: 20px;
-    margin: 4px 0 14px;
-  }
-  .tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    margin-bottom: 18px;
-  }
-  .tabs button {
-    border: 0;
-    border-radius: 8px;
-    background: none;
-    padding: 7px 12px;
-    color: var(--muted);
-  }
-  .tabs button:hover {
-    background: var(--nav-hover);
-  }
-  .tabs .active {
-    background: var(--accent-soft);
-    color: var(--accent-ink);
-    font-weight: 600;
-  }
-  section {
-    max-width: 640px;
-    margin-bottom: 16px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-  }
-  .pad {
-    padding: 16px;
-    display: grid;
-    gap: 10px;
-    line-height: 1.5;
-  }
-  .pad p {
-    margin: 0;
-  }
-  .line {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    padding: 12px 16px;
-  }
-  .line + .line {
-    border-top: 1px solid var(--border);
-  }
-  .line > span {
-    flex: 1;
-  }
-  .line small {
-    display: block;
-    margin-top: 2px;
-    font-size: 12.5px;
-    line-height: 1.4;
-    color: var(--muted);
-  }
-  .line small.error {
-    color: var(--danger);
-  }
-  .line select {
-    width: 200px;
-  }
-  .line input {
-    width: 18px;
-    height: 18px;
-    accent-color: var(--accent-line);
-  }
   .btns {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    margin-top: 4px;
-  }
-  .message {
-    color: var(--accent-ink);
   }
 </style>
