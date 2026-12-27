@@ -20,7 +20,7 @@
     "@tiptap/extensions": "^3.35.3",
     "@tiptap/pm": "^3.35.3",
     "@tiptap/starter-kit": "^3.35.3",
-    "perecix-common": "https://github.com/gyorgyreti/perecix-common/releases/download/v2.1.0/perecix-common-2.1.0.tgz"
+    "perecix-common": "https://github.com/gyorgyreti/perecix-common/releases/download/v3.0.0/perecix-common-3.0.0.tgz"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
