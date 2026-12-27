@@ -10,7 +10,7 @@ Magyarul és angolul.
   rész a `src/mobile` mappában
 - `app/src` – a felület (Svelte + TypeScript): a cetli és a főablak, a telefoné a `phone` mappában
 - `crates/tauri-plugin-notes-mobile` – az androidos widgetek, értesítések és a háttérszinkron (Kotlin)
-- [perecix-common](https://github.com/gyorgyreti/perecix-common) – ami a Perecix appokban közös (a fül a képernyő szélén, a logó, a
+- [perecix-common](https://github.com/gyorgyreti/perecix-common) – ami a Perecix appokban közös (a fül a képernyő szélén, a főablak és a beállítások elemei, a logó, a
   színek, a frissítés, az indítás a rendszerrel), az külön tárhelyen van
 - `.github/workflows` – a GitHub ezekkel építi és adja ki a telepítőket
 

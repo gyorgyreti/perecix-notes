@@ -2319,7 +2319,7 @@ dependencies = [
 
 [[package]]
 name = "notes-core"
-version = "1.4.1"
+version = "1.5.0"
 dependencies = [
  "chrono",
  "futures",
@@ -2729,8 +2729,8 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "perecix-desktop"
-version = "3.0.0"
-source = "git+https://github.com/gyorgyreti/perecix-common?tag=v3.0.0#c4f29e54159398af5d11bc94ceb9a849670ce3ca"
+version = "3.1.0"
+source = "git+https://github.com/gyorgyreti/perecix-common?tag=v3.1.0#dc480ce1098a005dafe16afac90b9fff89f9b5fd"
 dependencies = [
  "parking_lot",
  "serde",
@@ -2743,7 +2743,7 @@ dependencies = [
 
 [[package]]
 name = "perecix-notes"
-version = "1.4.1"
+version = "1.5.0"
 dependencies = [
  "base64 0.22.1",
  "block2",
@@ -2778,8 +2778,8 @@ dependencies = [
 
 [[package]]
 name = "perecix-tabs"
-version = "3.0.0"
-source = "git+https://github.com/gyorgyreti/perecix-common?tag=v3.0.0#c4f29e54159398af5d11bc94ceb9a849670ce3ca"
+version = "3.1.0"
+source = "git+https://github.com/gyorgyreti/perecix-common?tag=v3.1.0#dc480ce1098a005dafe16afac90b9fff89f9b5fd"
 dependencies = [
  "parking_lot",
  "serde",
@@ -4129,7 +4129,7 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-notes-mobile"
-version = "1.4.1"
+version = "1.5.0"
 dependencies = [
  "serde_json",
  "tauri",
