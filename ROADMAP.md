@@ -11,6 +11,7 @@ Ideas and decisions that are not made yet.
   times are offered for a reminder on purpose. What older versions don't know is in a file of its own, see the README.
 - 1.4.0: complex notes: formatted text, tables, lists, pictures and links, with a floating bar of two rows that is there
   whenever the cursor is in the note.
+- 1.6.0: a third row in that bar while the cursor is in a table, for its rows, columns and cells.
 - *Dropped* (they cost money): Apple signing and notarisation, Windows code signing. This is why the first start needs
   "Open Anyway" on a Mac and "Run anyway" on Windows.
 

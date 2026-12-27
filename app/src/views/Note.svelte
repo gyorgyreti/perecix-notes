@@ -27,7 +27,7 @@
   let richText = $state<{ focus: (atEnd?: boolean) => void; choose: () => void }>();
   let editor = $state.raw<Editor>();
   let bar = $state<BarPlace | null>(null);
-  let panel = $state(false);
+  let tall = $state(0);
   // Standard was chosen from the types, or the reminder is being set.
   let standard = $state(false);
   let setting = $state(false);
@@ -43,7 +43,7 @@
   $effect(() => void (isRich && load()));
   // The window keeps room for the bar all the time, see set_bar.
   const place = $derived(isRich && complex && note && !flat ? [note.x, note.y, note.w, note.h, note.rotation].join() : '');
-  const open = $derived(!complex || !editing ? 0 : panel ? complex.BAR.h : complex.BAR.closed);
+  const open = $derived(!complex || !editing ? 0 : tall || complex.BAR.rows);
   $effect(() => {
     if (!complex || live) return;
     if (place) api.bar(id, [complex.BAR.w, complex.BAR.h], open).then((b) => (bar = b));
@@ -392,7 +392,7 @@
     </div>
     {#if complex && isRich && !flat && editing && bar && editor}
       <div class="tools" class:below={bar.below} style="left:calc(50% + {bar.x}px);top:calc(50% + {bar.y}px);height:{complex.BAR.h}px">
-        <complex.RichBar {editor} size={note.font_size} below={bar.below} onImage={() => richText?.choose()} onPanel={(on) => (panel = on)} />
+        <complex.RichBar {editor} size={note.font_size} below={bar.below} onImage={() => richText?.choose()} onHeight={(h) => (tall = h)} />
       </div>
     {/if}
   </div>

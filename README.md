@@ -96,7 +96,9 @@ later, the text stays.
 
 - **Complex:** formatted text with headings, lists, tables, pictures and links. While you write in it, a bar of two rows is
   beside the note: font, size, bold, colours and so on in the first, the style, alignment, lists, table, picture and link in
-  the second. A table wider than the note is scrolled by itself. A click opens a link; while you write, Ctrl+click.
+  the second. A click opens a link; while you write, Ctrl+click. While the cursor is in a table, there is a third row: new
+  rows and columns, moving and deleting them, the header, merging, splitting and colouring cells. A table wider than the
+  note is scrolled by itself.
 
 **Reminders** can be put on a note of any type. When the time comes, the note comes forward from wherever it is, folded or
 hidden too, and stays on top until you choose **Done** or **Later**; for later you say in how long or exactly when. The time
@@ -137,7 +139,8 @@ taken one. There is no Ctrl+Alt combination on purpose: on a Hungarian keyboard 
   Deletions are remembered for 90 days.
 - The type, the reminder, folding and the trash are in a file of their own (`notes-extras.json`), so a computer or phone
   with a version before 1.3 does not lose them. A list is there as a text with ☐ and ☑ signs, a complex note as its plain
-  text; if that is changed there, the parts left as they were keep their formatting.
+  text; if that is changed there, the parts left as they were keep their formatting. Versions 1.4 and 1.5 don't know the
+  colour of a cell: it is lost if the note is changed there.
 - It uploads within about 1 second after a local change, and checks every 10 seconds whether the file on Drive has changed
   (more often for a while after a change).
 - The sign-in goes into the system's keychain. Signing out deletes it only on this computer; to revoke it fully: Google

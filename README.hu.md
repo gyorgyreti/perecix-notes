@@ -95,8 +95,9 @@ megváltoztatható, a szöveg megmarad.
 
 - **Komplex:** formázott szöveg címekkel, listákkal, táblázatokkal, képekkel és hivatkozásokkal. Amíg írsz bele, egy
   kétsoros sáv van a cetli mellett: az elsőben a betűtípus, a méret, a félkövér, a színek és hasonlók, a másodikban a stílus,
-  az igazítás, a listák, a táblázat, a kép és a hivatkozás. A cetlinél szélesebb táblázat magában görgethető. A hivatkozást
-  kattintás nyitja meg, írás közben Ctrl+kattintás.
+  az igazítás, a listák, a táblázat, a kép és a hivatkozás. A hivatkozást kattintás nyitja meg, írás közben Ctrl+kattintás.
+  Amíg a kurzor táblázatban van, egy harmadik sor is van: sor és oszlop beszúrása, áthelyezése és törlése, fejléc, cellák
+  összevonása, szétbontása és színe. A cetlinél szélesebb táblázat magában görgethető.
 
 **Emlékeztető** bármelyik típusú cetlire tehető. Amikor eljön az ideje, a cetli előjön, összecsukva vagy elrejtve is, és
 felül marad, amíg a **Kész** vagy a **Később** gombra nem kattintasz; a Későbbnél megadod, mennyi idő múlva vagy pontosan
@@ -137,7 +138,8 @@ külön marad.
   szinkronizálódik. A törlésre 90 napig emlékszik.
 - A típus, az emlékeztető, az összecsukás és a kuka külön fájlban van (`notes-extras.json`), így az 1.3 előtti verziójú
   gép vagy telefon sem rontja el. A lista ott ☐ és ☑ jeles szövegként látszik, a komplex cetli a sima szövegével; ha azt ott
-  átírják, a változatlan részek formázása megmarad.
+  átírják, a változatlan részek formázása megmarad. A cellák színét az 1.4 és az 1.5 nem ismeri: ha ott módosítják a cetlit,
+  a szín elvész.
 - Helyi módosítás után kb. 1 másodpercen belül feltölt, és 10 másodpercenként megnézi, változott-e a Drive-on lévő
   fájl (változás után egy ideig sűrűbben).
 - A bejelentkezés a rendszer kulcstárába kerül. Kijelentkezéskor csak erről a gépről törlődik; teljes visszavonás:

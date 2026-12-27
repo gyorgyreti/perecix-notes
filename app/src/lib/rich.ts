@@ -2,10 +2,10 @@
 // the older versions show. That text is kept next to the document: if the note's text is another one, an older version has
 // changed it, and the parts that are the same keep their formatting.
 
-import { getSchema, type JSONContent } from '@tiptap/core';
+import { getSchema, type JSONContent, type Node } from '@tiptap/core';
 import Image from '@tiptap/extension-image';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
-import { TableKit } from '@tiptap/extension-table';
+import { TableCell, TableHeader, TableKit } from '@tiptap/extension-table';
 import TextAlign from '@tiptap/extension-text-align';
 import { TextStyleKit } from '@tiptap/extension-text-style';
 import StarterKit from '@tiptap/starter-kit';
@@ -18,13 +18,31 @@ export interface Rich {
 /** With pictures it can't be larger than this; the Rust side refuses it above 6 million bytes. */
 export const MAX = 4_500_000;
 
+// A cell with a colour. Versions before 1.6 show it without one, and leave it out if the note is changed there. Only our own
+// is taken from what is pasted: the dark cells of a web page would make the text unreadable.
+const colored = (cell: Node) =>
+  cell.extend({
+    addAttributes() {
+      return {
+        ...this.parent?.(),
+        background: {
+          default: null,
+          parseHTML: (el: HTMLElement) => el.getAttribute('data-color'),
+          renderHTML: ({ background: c }: { background?: unknown }) => (/^#[0-9a-f]{6}$/.test(String(c)) ? { 'data-color': c, style: `background-color:${c}` } : {}),
+        },
+      };
+    },
+  });
+
 export const extensions = [
   StarterKit.configure({ link: { openOnClick: false, autolink: false, defaultProtocol: 'https' }, heading: { levels: [1, 2, 3] } }),
   TextStyleKit.configure({ lineHeight: false }),
   TextAlign.configure({ types: ['heading', 'paragraph'] }),
   TaskList,
   TaskItem.configure({ nested: true }),
-  TableKit.configure({ table: { resizable: false, renderWrapper: true } }),
+  TableKit.configure({ table: { resizable: false, renderWrapper: true }, tableCell: false, tableHeader: false }),
+  colored(TableCell),
+  colored(TableHeader),
   // Only what is in the note itself: a picture of a web page would not be shown, and would tell that page who reads it.
   Image.extend({ draggable: false, parseHTML: () => [{ tag: 'img[src^="data:image/"]' }] }).configure({ allowBase64: true }),
 ];
