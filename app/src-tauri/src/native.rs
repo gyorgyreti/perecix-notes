@@ -6,9 +6,12 @@ use tauri::{AppHandle, WebviewWindow};
 
 #[cfg(windows)]
 mod imp {
+    use std::collections::HashMap;
+
     use super::*;
-    use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
+    use windows_sys::Win32::Foundation::{CloseHandle, BOOL, HWND, LPARAM, POINT, RECT};
     use windows_sys::Win32::System::StationsAndDesktops::{CloseDesktop, OpenInputDesktop, DESKTOP_SWITCHDESKTOP};
+    use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -30,6 +33,79 @@ mod imp {
             if new != old {
                 SetWindowLongPtrW(h, GWL_EXSTYLE, new as isize);
             }
+        }
+    }
+
+    /// This app's tab and its panel.
+    static OURS: parking_lot::Mutex<Vec<isize>> = parking_lot::Mutex::new(Vec::new());
+
+    /// This window is to be seen above the notes, see `raise_tabs`.
+    pub fn above_notes(w: &WebviewWindow) {
+        if let Some(h) = hwnd(w) {
+            OURS.lock().push(h as isize);
+        }
+    }
+
+    /// Whether the program is another Perecix app.
+    fn is_perecix(pid: u32) -> bool {
+        unsafe {
+            let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if p.is_null() {
+                return false;
+            }
+            let (mut path, mut n) = ([0u16; 1024], 1024);
+            let ok = QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, path.as_mut_ptr(), &mut n) != 0;
+            CloseHandle(p);
+            let path = String::from_utf16_lossy(&path[..if ok { n as usize } else { 0 }]).to_lowercase();
+            path.rsplit('\\').next().is_some_and(|exe| exe.starts_with("perecix") && !exe.starts_with("perecix-notes") || exe == "george-safe.exe")
+        }
+    }
+
+    /// The windows that are always on top, the uppermost first.
+    fn topmost() -> Vec<HWND> {
+        unsafe extern "system" fn each(h: HWND, list: LPARAM) -> BOOL {
+            // They come before all the others.
+            if GetWindowLongPtrW(h, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST == 0 {
+                return 0;
+            }
+            (*(list as *mut Vec<HWND>)).push(h);
+            1
+        }
+        let mut list = Vec::new();
+        unsafe { EnumWindows(Some(each), &mut list as *mut Vec<HWND> as LPARAM) };
+        list
+    }
+
+    /// The tabs and the panels of the Perecix apps stay above the notes. All of them are "always on top", and among those
+    /// the last one touched covers the others. The hidden ones are lifted too, so that a panel opens above the notes at once.
+    /// `known`: which programs are Perecix apps.
+    pub fn raise_tabs(known: &mut HashMap<u32, bool>) {
+        let (list, ours, me) = (topmost(), OURS.lock().clone(), std::process::id());
+        let mut first_note = None;
+        let mut covered = Vec::new();
+        for (i, h) in list.iter().enumerate() {
+            let mut pid = 0;
+            unsafe { GetWindowThreadProcessId(*h, &mut pid) };
+            if pid != me && !*known.entry(pid).or_insert_with(|| is_perecix(pid)) {
+                continue;
+            }
+            // Not the helper windows of the system in the same program.
+            let mut class = [0u16; 32];
+            let n = unsafe { GetClassNameW(*h, class.as_mut_ptr(), class.len() as i32) };
+            if String::from_utf16_lossy(&class[..n.max(0) as usize]) != "Tauri Window" {
+                continue;
+            }
+            if pid == me && !ours.contains(&(*h as isize)) {
+                first_note.get_or_insert(i);
+            } else if first_note.is_some() {
+                covered.push(*h);
+            }
+        }
+        let Some(first) = first_note else { return };
+        // Right above the uppermost note, not above the windows of other programs. From the last one, to keep their order.
+        let after = if first == 0 { HWND_TOPMOST } else { list[first - 1] };
+        for h in covered.into_iter().rev() {
+            unsafe { SetWindowPos(h, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS) };
         }
     }
 
@@ -165,8 +241,12 @@ mod imp {
             let _: () = msg_send![win, orderOut: std::ptr::null_mut::<AnyObject>()];
         });
     }
+    /// One level below the usual "always on top" (3), where the tabs and the panels of the Perecix apps are.
     pub fn set_topmost(w: &WebviewWindow, on: bool) {
-        let _ = w.set_always_on_top(on);
+        on_window(w, move |win| unsafe {
+            let level: isize = if on { 2 } else { 0 };
+            let _: () = msg_send![win, setLevel: level];
+        });
     }
     pub fn is_topmost(_w: &WebviewWindow) -> Option<bool> {
         None

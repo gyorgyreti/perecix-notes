@@ -3,9 +3,31 @@
 cargo build -p perecix-notes --features drive,tauri/custom-protocol
 python3 app/test/notes.py target/debug/perecix-notes
 """
-import datetime, json, pathlib, tempfile, time
+import datetime, json, pathlib, sys, tempfile, time
 
 from drive import App
+
+
+def order(app):
+    """The app's windows from the uppermost, as Windows has them. Their names are found by their places."""
+    import ctypes
+    from ctypes import wintypes
+    user, found = ctypes.windll.user32, []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(h, _):
+        pid, name, r = wintypes.DWORD(), ctypes.create_unicode_buffer(32), wintypes.RECT()
+        user.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        user.GetClassNameW(h, name, 32)
+        user.GetWindowRect(h, ctypes.byref(r))
+        if pid.value == app.p.pid and name.value == "Tauri Window":
+            found.append([r.left, r.top, r.right - r.left, r.bottom - r.top])
+        return True
+
+    user.SetProcessDPIAware()
+    user.EnumWindows(each, 0)
+    places = {name: w["at"] for name, w in app.ask(windows=True).items()}
+    return [name for f in found for name, at in places.items() if all(abs(a - b) < 2 for a, b in zip(f, at))]
 
 
 def main():
@@ -42,6 +64,15 @@ def main():
             app.until("the tick is saved", lambda: saved()[0]["text"] == "Shopping\n☑ Milk\n☑ Bread")
             assert extras()["kind"]["v"] == "list" and "kind" not in saved()[0], (extras(), saved())
             check("a list, kept in the note's text")
+
+            if sys.platform == "win32":
+                # The tab and its panel, open or not, are above a note that has just come to the front.
+                for _ in range(5):
+                    change(topmost=False)
+                    app.until("the note is behind", lambda: order(app)[-1] == win)
+                    change(topmost=True)
+                    app.until("the tab and the panel are above it", lambda: set(order(app)[:2]) == {"tab", "tab-panel"}, 3)
+                check("the tab and the panel stay above the notes")
 
             change(rotation=0)
             time.sleep(1)

@@ -451,7 +451,7 @@ fn watch_mouse(app: &AppHandle) {
     let mut screens_at = Instant::now();
     let mut tick_at = Instant::now();
     #[cfg(windows)]
-    let (mut out, mut out_at) = (false, Instant::now());
+    let (mut out, mut out_at, mut perecix) = (false, Instant::now(), HashMap::new());
     loop {
         std::thread::sleep(Duration::from_millis(30));
         if tick_at.elapsed() > Duration::from_secs(1) {
@@ -466,7 +466,10 @@ fn watch_mouse(app: &AppHandle) {
             }
             keep_topmost(app);
             #[cfg(windows)]
-            show_missing(app);
+            {
+                show_missing(app);
+                perecix.clear(); // another program may have got the number of an ended one
+            }
         }
         #[cfg(windows)]
         if out_at.elapsed() > Duration::from_millis(400) {
@@ -476,6 +479,8 @@ fn watch_mouse(app: &AppHandle) {
         if st.windows.map.lock().is_empty() {
             continue;
         }
+        #[cfg(windows)]
+        native::raise_tabs(&mut perecix);
         let screens = st.windows.screens(app);
         let Some((x, y)) = native::cursor_logical(app, &screens) else { continue };
         let down = native::mouse_down();

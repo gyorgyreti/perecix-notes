@@ -121,7 +121,7 @@
       </div>
     {/if}
     <div class="line">
-      {#if old}<button type="button" onclick={() => onSet(null)}>{t('noRemind')}</button>{/if}
+      {#if old}<button type="button" title={t('noRemindHint')} onclick={() => onSet(null)}>{t('noRemind')}</button>{/if}
       {#if onClose}<button type="button" onclick={onClose}>{t('cancel')}</button>{/if}
       <button class="yes wide" disabled={!target || !owned}>{missing}</button>
     </div>
