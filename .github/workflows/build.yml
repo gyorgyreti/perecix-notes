@@ -47,7 +47,7 @@ jobs:
       build: ${{ steps.plan.outputs.build }}
       depth: ${{ steps.plan.outputs.depth }}
       android: ${{ steps.plan.outputs.android }}
-      here: ${{ steps.plan.outputs.here }}     # mac, windows, or nothing: the computer of our own that is working on it
+      here: ${{ steps.plan.outputs.here }}
       draft: ${{ steps.plan.outputs.draft }}
     steps:
       - uses: actions/checkout@v5
@@ -69,12 +69,22 @@ jobs:
             fi ;;
           esac
           echo "build=$build" >> "$GITHUB_OUTPUT"
+          # Deploy pins the selected local steps to a unique build ref.
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF_NAME" =~ ^deploy-[a-f0-9]{32}-([wma]+|none)$ ]]; then
+            flags=${BASH_REMATCH[1]}
+            here=()
+            if [[ "$flags" == *w* ]]; then here+=(windows); fi
+            if [[ "$flags" == *m* ]]; then here+=(mac); fi
+            if [[ "$flags" == *a* ]]; then here+=(android); fi
+            echo "here=${here[*]}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           # is a computer of our own working on it?
           if [ -z "$FULL" ]; then
             for at in "mac local-$key" "windows local-windows-$key"; do
               read -r here draft <<< "$at"
               gh release view "$draft" > /dev/null 2>&1 || continue
-              printf 'here=%s\ndraft=%s\n' "$here" "$draft" >> "$GITHUB_OUTPUT"
+              printf 'here=%s android\ndraft=%s\n' "$here" "$draft" >> "$GITHUB_OUTPUT"
               echo "::notice title=Our own computer::the installer for $here and the APK come from there"; break
             done
           fi
@@ -106,7 +116,7 @@ jobs:
 
   windows:
     needs: plan
-    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here != 'windows'
+    if: needs.plan.outputs.build == 'yes' && contains(needs.plan.outputs.here, 'windows') == false
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -141,7 +151,7 @@ jobs:
   # One installer for both kinds of Mac. It is made on an Intel one: the Apple silicon machines may keep us waiting for hours.
   macos:
     needs: plan
-    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here != 'mac'
+    if: needs.plan.outputs.build == 'yes' && contains(needs.plan.outputs.here, 'mac') == false
     runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
@@ -177,7 +187,7 @@ jobs:
 
   android:
     needs: plan
-    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here == ''
+    if: needs.plan.outputs.build == 'yes' && contains(needs.plan.outputs.here, 'android') == false
     strategy:
       fail-fast: false
       matrix:
@@ -287,32 +297,75 @@ jobs:
       GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v5
-      - name: Wait for it
+      - name: Verify local packages
+        env:
+          HERE: ${{ needs.plan.outputs.here }}
+          KEY: ${{ needs.plan.outputs.key }}
         run: |
-          until gh release download "$DRAFT" --pattern ready.json --dir made 2> /dev/null; do
-            gh release view "$DRAFT" > /dev/null || { echo "::error title=Our own computer::it has given up. Run all the jobs again, and GitHub makes everything"; exit 1; }
-            sleep 5
-          done
-          gh release download "$DRAFT" --dir made --clobber
-          cat made/ready.json
-          jq -e --argjson wanted '${{ needs.plan.outputs.android }}' '$wanted - .android == []' made/ready.json || { echo "::error title=Our own computer::it has not made every trial wanted here: ${{ join(fromJSON(needs.plan.outputs.android)) }}"; exit 1; }
-          mkdir package
-          case ${{ needs.plan.outputs.here }} in
-            mac) mv made/*.dmg made/*.app.tar.gz package/ ;;
-            windows) mv made/*-setup.exe package/ ;;
-          esac
+          mkdir -p windows mac tests
+          if [[ "$GITHUB_REF_NAME" =~ ^deploy-([a-f0-9]{32})- ]]; then
+            id=${BASH_REMATCH[1]}
+            for part in $HERE; do
+              tag="input-$id-$part"
+              gh release view "$tag" --json isDraft --jq .isDraft | grep -qx true
+              gh release download "$tag" --dir "made/$part"
+              (
+                cd "made/$part"
+                jq -e --arg sha "$GITHUB_SHA" --arg key "$KEY" --arg part "$part" '
+                  .commit == $sha and .key == $key and .platform == $part and
+                  (.files | length > 0) and
+                  (.files | to_entries | all(.key | test("^[A-Za-z0-9_+.()-]+$"))) and
+                  (.files | to_entries | all(.value | test("^[a-f0-9]{64}$")))' ready.json
+                diff <(jq -r '.files | keys[]' ready.json | sort) <(find . -maxdepth 1 -type f ! -name ready.json -printf '%f\n' | sort)
+                jq -r '.files | to_entries[] | "\(.value)  \(.key)"' ready.json | sha256sum -c -
+              )
+            done
+          else
+            # Preserve single-host handoff for standalone scripts.
+            until gh release download "$DRAFT" --pattern ready.json --dir legacy 2> /dev/null; do
+              gh release view "$DRAFT" > /dev/null || exit 1
+              sleep 5
+            done
+            gh release download "$DRAFT" --dir legacy --clobber
+            mkdir -p made
+            for part in $HERE; do cp -r legacy "made/$part"; done
+          fi
+          if [[ "$HERE" == *mac* ]]; then
+            mv made/mac/*.dmg made/mac/*.app.tar.gz mac/
+          fi
+          if [[ "$HERE" == *windows* ]]; then
+            mv made/windows/*-setup.exe windows/
+          fi
+          if [[ "$HERE" == *android* ]]; then
+            jq -e --argjson wanted '${{ needs.plan.outputs.android }}' '$wanted - .android == []' made/android/ready.json
+          fi
       - name: Signing
+        if: contains(needs.plan.outputs.here, 'android')
         env: *keystore
-        run: .github/scripts/sign-apk.sh made/unsigned.apk out
+        run: .github/scripts/sign-apk.sh made/android/unsigned.apk out
       - uses: actions/upload-artifact@v5
-        with: { name: "Perecix-Notes-${{ needs.plan.outputs.here }}", path: package/*, if-no-files-found: error }
+        if: contains(needs.plan.outputs.here, 'windows')
+        with: { name: Perecix-Notes-windows, path: "windows/*", if-no-files-found: error }
       - uses: actions/upload-artifact@v5
+        if: contains(needs.plan.outputs.here, 'mac')
+        with: { name: Perecix-Notes-mac, path: "mac/*", if-no-files-found: error }
+      - uses: actions/upload-artifact@v5
+        if: contains(needs.plan.outputs.here, 'android')
         with: { name: Perecix-Notes-android-phone, path: "out/*.apk", if-no-files-found: error }
-      - run: gh release delete "$DRAFT" --yes
+      - name: Remove consumed drafts
+        env:
+          HERE: ${{ needs.plan.outputs.here }}
+        run: |
+          if [[ "$GITHUB_REF_NAME" =~ ^deploy-([a-f0-9]{32})- ]]; then
+            id=${BASH_REMATCH[1]}
+            for part in $HERE; do gh release delete "input-$id-$part" --yes; done
+          else
+            gh release delete "$DRAFT" --yes
+          fi
 
   windows-trial:
     needs: [plan, from-our-computer]
-    if: needs.plan.outputs.here == 'windows'
+    if: contains(needs.plan.outputs.here, 'windows')
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -332,7 +385,7 @@ jobs:
   # It asks for a machine at once, as few Macs are free at a time, and waits on that for the files.
   macos-trial:
     needs: plan
-    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here == 'mac'
+    if: needs.plan.outputs.build == 'yes' && contains(needs.plan.outputs.here, 'mac')
     runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
@@ -358,7 +411,7 @@ jobs:
     if: >-
       ${{ !cancelled() && needs.tests.result == 'success'
       && (needs.windows.result == 'success' || needs.windows-trial.result == 'success')
-      && (needs.android.result == 'success' && needs.android-trial.result == 'success' || needs.from-our-computer.result == 'success') }}
+      && (needs.android.result == 'success' && needs.android-trial.result == 'success' || contains(needs.plan.outputs.here, 'android') && needs.from-our-computer.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -373,7 +426,7 @@ jobs:
       ${{ !cancelled() && needs.tests.result == 'success'
       && (needs.windows.result == 'success' || needs.windows-trial.result == 'success')
       && (needs.macos.result == 'success' || needs.macos-trial.result == 'success')
-      && (needs.android.result == 'success' && needs.android-trial.result == 'success' || needs.from-our-computer.result == 'success') }}
+      && (needs.android.result == 'success' && needs.android-trial.result == 'success' || contains(needs.plan.outputs.here, 'android') && needs.from-our-computer.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -16,6 +16,13 @@
 set -euo pipefail
 hand=yes depth=
 for a in "$@"; do case $a in --no-hand) hand= ;; --all) depth=full ;; *) echo "unknown: $a"; exit 2 ;; esac; done
+# Deploy schedules the desktop and emulator independently. It owns the handoff.
+part=${PERECIX_PART:-both}
+case "$part" in
+  both) ;;
+  mac|android) [ -z "$hand" ] || exit 2 ;;
+  *) exit 2 ;;
+esac
 repo=$(git rev-parse --show-toplevel); cd "$repo"
 name=perecix-notes
 export GH_REPO=gyorgyreti/$name
@@ -23,7 +30,7 @@ T=${PERECIX_BUILD:-$HOME/.perecix-build}; W=$T/$name; mkdir -p "$W" "$T/home" "$
 began=$SECONDS
 say() { printf '%4d s  %s\n' $((SECONDS - began)) "$*"; }
 [ -z "$(git status --porcelain)" ] || { echo "Commit first: the files have to come from a commit."; exit 1; }
-for f in rustup cargo/bin/cargo jdk/bin/java sdk/ndk sdk/emulator google_client.json; do [ -e "$T/$f" ] || { echo "$T/$f is missing, see the README."; exit 1; }; done
+for f in rustup cargo/bin/cargo google_client.json; do [ -e "$T/$f" ] || { echo "$T/$f is missing, see the README."; exit 1; }; done
 
 commit=$(git rev-parse HEAD); key=$(.github/scripts/tested.sh key); draft=local-$key
 if [ -n "$hand" ]; then
@@ -36,8 +43,10 @@ stop() { local c; for c in $(pgrep -P "$1"); do stop "$c"; done; kill "$1" 2> /d
 finish() {
   code=$?
   for p in ${pids[@]+"${pids[@]}"}; do stop "$p"; done
-  for port in $(seq 5600 2 5606); do "$ANDROID_HOME/platform-tools/adb" -s "emulator-$port" emu kill > /dev/null 2>&1 || true; done
-  "$ANDROID_HOME/platform-tools/adb" kill-server 2> /dev/null || true
+  if [ "$part" != mac ]; then
+    for port in $(seq 5600 2 5606); do "$ANDROID_HOME/platform-tools/adb" -s "emulator-$port" emu kill > /dev/null 2>&1 || true; done
+    "$ANDROID_HOME/platform-tools/adb" kill-server 2> /dev/null || true
+  fi
   if [ $code != 0 ] && [ -n "$hand" ]; then
     HOME=$user gh release delete "$draft" --yes 2> /dev/null || true
     say "it failed: run all the jobs of Build again, and GitHub makes everything itself"
@@ -47,9 +56,15 @@ finish() {
 
 user=$HOME
 # The tools keep their own things in the same folder, not in the user's.
-export HOME=$T/home RUSTUP_HOME=$T/rustup CARGO_HOME=$T/cargo npm_config_cache=$T/npm GRADLE_USER_HOME=$T/gradle CI=true \
+export HOME=${PERECIX_TEST_HOME:-$T/home} RUSTUP_HOME=$T/rustup CARGO_HOME=$T/cargo npm_config_cache=$T/npm GRADLE_USER_HOME=$T/gradle CI=true \
   JAVA_HOME=$T/jdk ANDROID_HOME=$T/sdk ANDROID_USER_HOME=$T/android ANDROID_AVD_HOME=$T/avd ANDROID_ADB_SERVER_PORT=5137
-NDK_HOME=$(ls -d "$T"/sdk/ndk/* | sort -V | tail -1); export NDK_HOME
+if [ "$part" = android ]; then
+  export ANDROID_AVD_HOME=$W/avd ANDROID_USER_HOME=$W/android-profile ANDROID_ADB_SERVER_PORT=5149
+  mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME"
+fi
+if [ "$part" != mac ]; then
+  NDK_HOME=$(ls -d "$T"/sdk/ndk/* | sort -V | tail -1); export NDK_HOME
+fi
 for n in $(ls -d "$user"/.nvm/versions/node/v* 2> /dev/null | sort -V | tail -1); do PATH=$n/bin:$PATH; done  # the newest one
 PATH=$T/cargo/bin:$T/jdk/bin:$PATH
 GOOGLE_CLIENT_JSON=$(cat "$T/google_client.json"); export GOOGLE_CLIENT_JSON
@@ -68,6 +83,7 @@ copy() {
   git -C "$W/$1" fetch -q --tags --force "$repo" "$commit"
   git -C "$W/$1" checkout -q --force --detach "$commit"
   cd "$W/$1"
+  [ "$(git rev-parse HEAD)" = "$commit" ] || exit 1
   if ! cmp -s app/package-lock.json app/node_modules/.made-from; then (cd app && npm ci); cp app/package-lock.json app/node_modules/.made-from; fi
 }
 # Runs a step in the background, its output goes to a file.
@@ -147,18 +163,32 @@ trial() {
 }
 
 mkdir -p "$W/out"; find "$W/out" "$W/trial" "$W/mac/target/universal-apple-darwin/release/bundle" -type f -delete 2> /dev/null || true
+if [ "$part" = mac ]; then
+  step mac mac
+  all_well
+  step mac-tests mac_tests
+  all_well
+cp "$W"/mac/target/universal-apple-darwin/release/bundle/dmg/*.dmg "$W"/mac/target/*.app.tar.gz "$W/out/"
+  jq -n --arg commit "$commit" '{commit: $commit}' > "$W/out/ready.json"
+  exit 0
+fi
 if [ ! -e "$ANDROID_AVD_HOME/phone.avd/snapshots/ready/snapshot.pb" ]; then
   say "a new phone for the trials, only this once"; step phone phone; wait "${pids[0]}" || exit 1; pids=()
 fi
-step mac mac
-step android android
-wait "${pids[1]}" || exit 1
-wait "${pids[0]}" || exit 1
-step mac-tests mac_tests
-wait "${pids[${#pids[@]}-1]}" || exit 1
-cp "$W"/mac/target/universal-apple-darwin/release/bundle/dmg/*.dmg "$W"/mac/target/*.app.tar.gz "$W/out/"
-[ -z "$hand" ] || step upload upload  # it goes while the trials run
-# The emulators get the computer for themselves: next to a compiler they lose touches, and the trials fail for nothing.
+if [ "$part" = android ]; then
+  step android android
+  all_well
+else
+  step mac mac
+  step android android
+  wait "${pids[1]}" || exit 1
+  wait "${pids[0]}" || exit 1
+  step mac-tests mac_tests
+  wait "${pids[${#pids[@]}-1]}" || exit 1
+  cp "$W"/mac/target/universal-apple-darwin/release/bundle/dmg/*.dmg "$W"/mac/target/*.app.tar.gz "$W/out/"
+  [ -z "$hand" ] || step upload upload  # it goes while the trials run
+  # The emulators get the computer for themselves: next to a compiler they lose touches, and the trials fail for nothing.
+fi
 parts=$(cd "$W/android" && python3 .github/scripts/scope.py $depth 2> /dev/null | sed -n 's/^android=//p')
 port=5600
 for part in $(jq -r '.[]' <<< "$parts"); do step "trial-$part" trial "$part" $port; port=$((port + 2)); done

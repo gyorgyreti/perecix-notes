@@ -19,6 +19,13 @@ set -euo pipefail
 case $(uname) in MINGW* | MSYS* | CYGWIN*) ;; *) echo "Start it with Git's bash on Windows; build-here.sh is for the Mac."; exit 1 ;; esac
 hand=yes depth=
 for a in "$@"; do case $a in --no-hand) hand= ;; --all) depth=full ;; *) echo "unknown: $a"; exit 2 ;; esac; done
+# Deploy schedules the desktop and emulator independently. It owns the handoff.
+part=${PERECIX_PART:-both}
+case "$part" in
+  both) ;;
+  windows|android) [ -z "$hand" ] || exit 2 ;;
+  *) exit 2 ;;
+esac
 repo=$(git rev-parse --show-toplevel); cd "$repo"
 name=perecix-notes
 export GH_REPO=gyorgyreti/$name
@@ -26,14 +33,20 @@ T=$(cygpath -m "${PERECIX_BUILD:-$HOME/.perecix-build}"); W=$T/$name; mkdir -p "
 began=$SECONDS
 say() { printf '%4d s  %s\n' $((SECONDS - began)) "$*"; }
 [ -z "$(git status --porcelain)" ] || { echo "Commit first: the files have to come from a commit."; exit 1; }
-for f in rustup cargo/bin/cargo.exe jdk/bin/java.exe sdk/ndk sdk/emulator bin/jq.exe google_client.json; do
+for f in rustup cargo/bin/cargo.exe bin/jq.exe google_client.json; do
   [ -e "$T/$f" ] || { echo "$T/$f is missing, see the README."; exit 1; }
 done
 
 # The tools keep their own things in the same folder, not in the user's.
 export RUSTUP_HOME=$T/rustup CARGO_HOME=$T/cargo npm_config_cache=$T/npm GRADLE_USER_HOME=$T/gradle CI=true PYTHONUTF8=1 \
   JAVA_HOME=$T/jdk ANDROID_HOME=$T/sdk ANDROID_USER_HOME=$T/android ANDROID_AVD_HOME=$T/avd ANDROID_ADB_SERVER_PORT=5137
-NDK_HOME=$(ls -d "$T"/sdk/ndk/* | sort -V | tail -1); export NDK_HOME
+if [ "$part" = android ]; then
+  export ANDROID_AVD_HOME=$W/avd ANDROID_USER_HOME=$W/android-profile ANDROID_ADB_SERVER_PORT=5149
+  mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME"
+fi
+if [ "$part" != windows ]; then
+  NDK_HOME=$(ls -d "$T"/sdk/ndk/* | sort -V | tail -1); export NDK_HOME
+fi
 PATH=$(cygpath -u "$T")/bin:$(cygpath -u "$T")/cargo/bin:$(cygpath -u "$T")/jdk/bin:$PATH
 GOOGLE_CLIENT_JSON=$(cat "$T/google_client.json"); export GOOGLE_CLIENT_JSON
 adb=$ANDROID_HOME/platform-tools/adb.exe
@@ -53,9 +66,10 @@ finish() {
   code=$?
   for p in ${pids[@]+"${pids[@]}"}; do stop "$p"; done
   if [ "$(cat "$T/running/pid" 2> /dev/null)" = $$ ]; then
-    "$adb" kill-server 2> /dev/null || true
-    # What is left of our own emulators, the hung ones too: only programs that run from our folder.
-    powershell -NoProfile -Command "Get-Process | Where-Object { \$_.Path -like '$(cygpath -w "$T")\sdk\emulator\*' } | Stop-Process -Force" > /dev/null 2>&1 || true
+    if [ "$part" != windows ]; then
+      for port in $(seq 5600 2 5606); do "$adb" -s "emulator-$port" emu kill >/dev/null 2>&1 || true; done
+      "$adb" kill-server 2>/dev/null || true
+    fi
     rm -rf "$T/running"
   fi
   if [ $code != 0 ] && [ -n "$hand" ]; then
@@ -80,6 +94,7 @@ copy() {
   git -C "$W/$1" fetch -q --tags --force "$repo" "$commit"
   git -C "$W/$1" checkout -q --force --detach "$commit"
   cd "$W/$1"
+  [ "$(git rev-parse HEAD)" = "$commit" ] || exit 1
   if ! cmp -s app/package-lock.json app/node_modules/.made-from; then (cd app && npm ci); cp app/package-lock.json app/node_modules/.made-from; fi
 }
 # Runs a step in the background, its output goes to a file.
@@ -165,15 +180,28 @@ trial() {
 }
 
 mkdir -p "$W/out" "$W/trial"; find "$W/out" "$W/trial" "$W/windows/target/release/bundle" "$W/windows/target/release/nsis" -type f -delete 2> /dev/null || true
+if [ "$part" = windows ]; then
+  step windows windows
+  all_well
+  (cd "$W/windows" && cargo test -p notes-core)
+cp "$W"/windows/target/release/bundle/nsis/*-setup.exe "$W/out/"
+  jq -n --arg commit "$commit" '{commit: $commit}' > "$W/out/ready.json"
+  exit 0
+fi
 if [ ! -e "$ANDROID_AVD_HOME/phone.avd/snapshots/ready/snapshot.pb" ]; then
   say "a new phone for the trials, only this once"; step phone phone; all_well
 fi
-step windows windows
-step android android
-all_well
-cp "$W"/windows/target/release/bundle/nsis/*-setup.exe "$W/out/"
-[ -z "$hand" ] || step upload upload  # it goes while the trials run
-# The emulators get the computer for themselves: next to a compiler they lose touches, and the trials fail for nothing.
+if [ "$part" = android ]; then
+  step android android
+  all_well
+else
+  step windows windows
+  step android android
+  all_well
+  cp "$W"/windows/target/release/bundle/nsis/*-setup.exe "$W/out/"
+  [ -z "$hand" ] || step upload upload  # it goes while the trials run
+  # The emulators get the computer for themselves: next to a compiler they lose touches, and the trials fail for nothing.
+fi
 parts=$(cd "$W/android" && python .github/scripts/scope.py $depth 2> /dev/null | tr -d '\r' | sed -n 's/^android=//p')
 port=5600
 for part in $(jq -r '.[]' <<< "$parts"); do step "trial-$part" trial "$part" $port; port=$((port + 2)); sleep 2; done

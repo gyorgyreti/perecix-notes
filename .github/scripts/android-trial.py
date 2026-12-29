@@ -263,11 +263,20 @@ def start():
     look(1000)
 
 
+def type_sample(text):
+    """Pace synthetic keystrokes while the WebView and soft keyboard settle."""
+    assert re.fullmatch(r"[A-Za-z0-9 :]+", text)
+    settle()
+    for char in text:
+        sh("input keyevent SPACE" if char == " " else f"input text '{char}'")
+        time.sleep(0.08)
+
+
 def use():
     # New note, typed with the phone's keyboard.
     tap("^New note$")
     wait("the keyboard is there", lambda: "mInputShown=true" in sh("dumpsys input_method"))
-    sh("input text 'Bread%sand%smilk'")
+    type_sample("Bread and milk")
     wait("the typed text is saved", lambda: "Bread and milk" in notes())
     shot("writing")
     sh("settings put system font_scale 1.15")  # the window has to stay the same, or Back would leave the app
@@ -316,7 +325,7 @@ def use():
     start()
     tap("^New note$")
     wait("the keyboard is there", lambda: "mInputShown=true" in sh("dumpsys input_method"))
-    sh("input text 'Dentist%sTuesday%s9:30'")
+    type_sample("Dentist Tuesday 9:30")
     wait("the second note is saved", lambda: "Dentist Tuesday 9:30" in notes())
     back_to_board()
     tap("^Dentist", hold=900)
@@ -382,7 +391,7 @@ def kinds():
     tap("^List$")
     wait("the keyboard is there", keyboard)
     for item in ("Milk", "Bread"):
-        sh(f"input text {item}")
+        type_sample(item)
         sh("input keyevent ENTER")
     wait("the list is saved", lambda: "☐ Milk\n☐ Bread" in notes())
     shot("list")
@@ -393,7 +402,7 @@ def kinds():
     tap("^Complex$")
     wait("the keyboard is there", keyboard)
     tap("^Bold$")
-    sh("input text Party")
+    type_sample("Party")
     rich = lambda: next((json.dumps(f["rich"]["v"]) for f in json.loads(sh(f"cat {DATA}/extras.json"))["notes"].values() if "rich" in f), "")
     wait("the bold text is saved", lambda: "Party" in notes() and '"bold"' in rich())
     assert keyboard(), "the bar took the keyboard away"
