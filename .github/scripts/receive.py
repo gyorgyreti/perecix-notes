@@ -26,6 +26,12 @@ if hashlib.sha256(raw).hexdigest() != os.environ['EXPECTED']:
 info = json.loads(raw)
 if (info['commit'], info['platform'], info['key']) != (sha, part, os.environ['CONTENT_KEY']):
     raise ValueError('Wrong source')
+if os.environ.get('REQUIRE_GUEST') == 'yes':
+    trial = info.get('trial', {})
+    if (trial.get('suite') != f'{part}-v1' or trial.get('sha') != sha
+            or trial.get('status') != 'passed' or trial.get('files') != info['files']
+            or trial.get('provider') != {'windows': 'hyperv', 'mac': 'tart'}[part]):
+        raise ValueError('Missing isolated test evidence')
 if sorted(p.name for p in path.iterdir()) != sorted(['ready.json', *info['files']]):
     raise ValueError('Unexpected files')
 for name, digest in info['files'].items():

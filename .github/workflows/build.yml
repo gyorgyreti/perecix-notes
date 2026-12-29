@@ -63,7 +63,7 @@ jobs:
         with: { name: "tested-${{ steps.receipt.outputs.key }}", path: passed, overwrite: true }
 
   windows-trial:
-    if: contains(inputs.local, 'windows')
+    if: contains(inputs.local, 'windows') && contains(inputs.local, 'vm-win') == false
     permissions: { contents: write, actions: read }
     runs-on: windows-latest
     timeout-minutes: 20
@@ -133,7 +133,7 @@ jobs:
         with: { name: screenshots-macos, path: screenshots }
 
   macos-trial:
-    if: contains(inputs.local, 'mac')
+    if: contains(inputs.local, 'mac') && contains(inputs.local, 'vm-osx') == false
     permissions: { contents: write, actions: read }
     runs-on: macos-15-intel
     timeout-minutes: 45
@@ -293,8 +293,89 @@ jobs:
         run: |
           export CONTENT_KEY=$(bash .github/scripts/tested.sh key)
           python3 .github/scripts/receive.py android
+          mv package verified-android
       - name: Sign verified APK
         env: *keystore
-        run: .github/scripts/sign-apk.sh package/unsigned.apk out
+        run: .github/scripts/sign-apk.sh verified-android/unsigned.apk out
       - uses: actions/upload-artifact@v5
         with: { name: Perecix-Notes-android-phone, path: "out/*.apk", if-no-files-found: error, overwrite: true }
+      - name: Verify isolated windows result and promote exact inputs
+        if: contains(inputs.local, 'vm-win')
+        shell: bash
+        env:
+          EXPECTED: ${{ inputs.windows }}
+          REQUIRE_GUEST: 'yes'
+        run: |
+          export CONTENT_KEY=$(bash .github/scripts/tested.sh key)
+          python3 .github/scripts/receive.py windows
+          mv package verified-windows
+      - uses: actions/upload-artifact@v5
+        if: contains(inputs.local, 'vm-win')
+        with: { name: Perecix-Notes-windows, path: "verified-windows/*", if-no-files-found: error }
+      - name: Record isolated trial content key
+        if: contains(inputs.local, 'vm-win')
+        id: guest_receipt
+        shell: bash
+        run: |
+          echo "key=$(bash .github/scripts/tested.sh key)" >> "$GITHUB_OUTPUT"
+          git rev-parse HEAD > passed
+      - uses: actions/upload-artifact@v5
+        if: contains(inputs.local, 'vm-win')
+        with: { name: "tested-${{ steps.guest_receipt.outputs.key }}", path: passed }
+      - name: Verify isolated mac result and promote exact inputs
+        if: contains(inputs.local, 'vm-osx')
+        shell: bash
+        env:
+          EXPECTED: ${{ inputs.mac }}
+          REQUIRE_GUEST: 'yes'
+        run: |
+          export CONTENT_KEY=$(bash .github/scripts/tested.sh key)
+          python3 .github/scripts/receive.py mac
+          mv package verified-mac
+      - uses: actions/upload-artifact@v5
+        if: contains(inputs.local, 'vm-osx')
+        with: { name: Perecix-Notes-mac, path: "verified-mac/*", if-no-files-found: error }
+
+  desktop-receipts:
+    if: contains(inputs.local, 'android') == false && (contains(inputs.local, 'vm-win') || contains(inputs.local, 'vm-osx'))
+    permissions: { contents: write, actions: read }
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify isolated windows result and promote exact inputs
+        if: contains(inputs.local, 'vm-win')
+        shell: bash
+        env:
+          EXPECTED: ${{ inputs.windows }}
+          REQUIRE_GUEST: 'yes'
+        run: |
+          export CONTENT_KEY=$(bash .github/scripts/tested.sh key)
+          python3 .github/scripts/receive.py windows
+          mv package verified-windows
+      - uses: actions/upload-artifact@v5
+        if: contains(inputs.local, 'vm-win')
+        with: { name: Perecix-Notes-windows, path: "verified-windows/*", if-no-files-found: error }
+      - name: Record isolated trial content key
+        if: contains(inputs.local, 'vm-win')
+        id: guest_receipt
+        shell: bash
+        run: |
+          echo "key=$(bash .github/scripts/tested.sh key)" >> "$GITHUB_OUTPUT"
+          git rev-parse HEAD > passed
+      - uses: actions/upload-artifact@v5
+        if: contains(inputs.local, 'vm-win')
+        with: { name: "tested-${{ steps.guest_receipt.outputs.key }}", path: passed }
+      - name: Verify isolated mac result and promote exact inputs
+        if: contains(inputs.local, 'vm-osx')
+        shell: bash
+        env:
+          EXPECTED: ${{ inputs.mac }}
+          REQUIRE_GUEST: 'yes'
+        run: |
+          export CONTENT_KEY=$(bash .github/scripts/tested.sh key)
+          python3 .github/scripts/receive.py mac
+          mv package verified-mac
+      - uses: actions/upload-artifact@v5
+        if: contains(inputs.local, 'vm-osx')
+        with: { name: Perecix-Notes-mac, path: "verified-mac/*", if-no-files-found: error }

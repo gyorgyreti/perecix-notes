@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Starts the Mac's app on a clean machine: mac-trial.sh <the .app.tar.gz>. It moves over from the installed old program's
-# data folder and LaunchAgent. Only for GitHub's machines: it writes into the folder where the notes are.
+# data folder and LaunchAgent. Only for disposable machines: it writes into the folder where the notes are.
 set -eo pipefail
-[ "${GITHUB_ACTIONS:-}" = true ] || { echo "only on GitHub's machines: it would overwrite the notes"; exit 1; }
+[ "${GITHUB_ACTIONS:-}" = true ] || { [ "${PERECIX_GUEST:-}" = 1 ] && [ -f /etc/perecix-disposable ]; } || { echo "Requires a disposable desktop"; exit 1; }
 fail() { screencapture -x screenshots/error.png || true; echo "::error title=Trial::$1"; exit 1; }
 mkdir -p screenshots
 OLD="$HOME/Library/Application Support/Post-it"; NEW="$HOME/Library/Application Support/Perecix Notes"
