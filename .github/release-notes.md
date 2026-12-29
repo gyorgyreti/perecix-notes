@@ -1,6 +1,6 @@
-**1.6.2** — Version-only release; no feature changes. Verification of Perecix Deploy.
+**1.6.3** — Version-only release; no feature changes. Verification of Perecix Deploy.
 
-**1.6.2** – Csak verzióemelés, funkcionális változás nélkül. A Perecix Deploy ellenőrzése.
+**1.6.3** – Csak verzióemelés, funkcionális változás nélkül. A Perecix Deploy ellenőrzése.
 
 Install: *_x64-setup.exe on Windows, *.dmg on macOS (Apple silicon and Intel), perecix-notes-*.apk on Android. Notes from the old Post-it program come over by themselves at the first start. An installed copy offers the update by itself.
 
