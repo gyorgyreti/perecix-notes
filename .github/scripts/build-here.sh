@@ -18,6 +18,7 @@ hand=yes depth=
 for a in "$@"; do case $a in --no-hand) hand= ;; --all) depth=full ;; *) echo "unknown: $a"; exit 2 ;; esac; done
 # Deploy schedules the desktop and emulator independently. It owns the handoff.
 part=${PERECIX_PART:-both}
+if [ "$part" = android ]; then depth=full; fi
 case "$part" in
   both) ;;
   mac|android) [ -z "$hand" ] || exit 2 ;;

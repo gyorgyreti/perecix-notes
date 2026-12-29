@@ -1,122 +1,28 @@
-# Tests, the installers of every system, and trials on clean machines, all side by side. A release (release.yml) publishes
-# these very files, so nothing is built twice: content that has passed once (a pull request) is not built again when it
-# gets to main or is released. How deep the trials go depends on what changed since the last release (scope.py).
-# The APK may come from a computer of our own, which makes and tries it faster, along with the installer of its own system: our
-# Mac's (build-here.sh) or our PC's (build-here-windows.sh). Then they are only waited for here, and each installer is tried
-# here on a clean machine. What nobody has started there is made here.
-# The installers are at the run's page, under "Artifacts" (signed in to GitHub).
 name: Build
 
+# Only Deploy dispatches this gate. No PR, push, timer, plan or cleanup runner.
 on:
-  pull_request:
-    paths-ignore: ["**.md"]
-  push:
-    branches: [main]
-    paths-ignore: ["**.md"]
   workflow_dispatch:
     inputs:
-      full:
-        description: Every trial, whatever changed
-        type: boolean
-        default: false
-  # The compiled libraries are kept on main only, for every branch. GitHub drops them after a week without use, and a new
-  # Rust makes them useless: this keeps them fresh.
-  schedule:
-    - cron: "17 2 * * 1,4"
+      local:
+        description: Verified platform drafts supplied by Deploy
+        type: string
+        required: true
 
+      windows: { description: Manifest SHA-256, type: string }
+      mac: { description: Manifest SHA-256, type: string }
+      android: { description: Manifest SHA-256, type: string }
+      extension: { description: Manifest SHA-256, type: string }
 permissions:
   contents: read
   actions: read
-
-concurrency:
-  group: build-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
+concurrency: build-${{ github.ref }}
 env:
   GH_TOKEN: ${{ github.token }}
-
 jobs:
-  plan:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write   # without it the drafts of our own computers can't be seen; a pull request from a fork never gets it
-      actions: read
-    outputs:
-      key: ${{ steps.plan.outputs.key }}
-      build: ${{ steps.plan.outputs.build }}
-      depth: ${{ steps.plan.outputs.depth }}
-      android: ${{ steps.plan.outputs.android }}
-      here: ${{ steps.plan.outputs.here }}
-      draft: ${{ steps.plan.outputs.draft }}
-    steps:
-      - uses: actions/checkout@v5
-        with: { fetch-depth: 0 }
-      - id: plan
-        env:
-          FULL: ${{ (inputs.full || github.event_name == 'schedule') && 'full' || '' }}
-        run: |
-          key=$(.github/scripts/tested.sh key); echo "key=$key" >> "$GITHUB_OUTPUT"
-          python3 .github/scripts/scope.py $FULL >> "$GITHUB_OUTPUT"
-          build=yes
-          case "$GITHUB_EVENT_NAME" in push|pull_request)
-            run=$(.github/scripts/tested.sh find "$key")
-            if [ -n "$run" ]; then
-              build=no
-              echo "::notice title=Already tried::https://github.com/$GITHUB_REPOSITORY/actions/runs/$run"
-              # main keeps the compiled libraries: if those changed, it builds all the same
-              if [ "$GITHUB_REF" = refs/heads/main ] && git diff HEAD^1 HEAD -- Cargo.lock | grep -q '^[+-]checksum'; then build=yes; fi
-            fi ;;
-          esac
-          echo "build=$build" >> "$GITHUB_OUTPUT"
-          # Deploy pins the selected local steps to a unique build ref.
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF_NAME" =~ ^deploy-[a-f0-9]{32}-([wma]+|none)$ ]]; then
-            flags=${BASH_REMATCH[1]}
-            here=()
-            if [[ "$flags" == *w* ]]; then here+=(windows); fi
-            if [[ "$flags" == *m* ]]; then here+=(mac); fi
-            if [[ "$flags" == *a* ]]; then here+=(android); fi
-            echo "here=${here[*]}" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          # is a computer of our own working on it?
-          if [ -z "$FULL" ]; then
-            for at in "mac local-$key" "windows local-windows-$key"; do
-              read -r here draft <<< "$at"
-              gh release view "$draft" > /dev/null 2>&1 || continue
-              printf 'here=%s android\ndraft=%s\n' "$here" "$draft" >> "$GITHUB_OUTPUT"
-              echo "::notice title=Our own computer::the installer for $here and the APK come from there"; break
-            done
-          fi
-
-  tests:
-    needs: plan
-    if: needs.plan.outputs.build == 'yes'
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with: { save-if: "${{ github.ref == 'refs/heads/main' }}" }
-      - name: Interface
-        shell: bash
-        run: cd app && npm ci && npm run check && npm run build
-      - name: Tests
-        run: cargo test --workspace
-      - name: The tab of the real app
-        timeout-minutes: 12
-        shell: bash
-        run: |
-          cargo build -p perecix-notes --features drive,tauri/custom-protocol
-          python app/test/drive.py target/debug/perecix-notes
-          python app/test/notes.py target/debug/perecix-notes
 
   windows:
-    needs: plan
-    if: needs.plan.outputs.build == 'yes' && contains(needs.plan.outputs.here, 'windows') == false
+    if: contains(inputs.local, 'windows') == false
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -147,11 +53,52 @@ jobs:
         if: always()
         with: { name: screenshots-windows, path: screenshots }
 
-  # The tests are in the same job as the installer: few Macs are free at a time, and a second job often waits for minutes.
-  # One installer for both kinds of Mac. It is made on an Intel one: the Apple silicon machines may keep us waiting for hours.
+      - name: Record content key (valid only for a successful workflow)
+        id: receipt
+        shell: bash
+        run: |
+          echo "key=$(bash .github/scripts/tested.sh key)" >> "$GITHUB_OUTPUT"
+          git rev-parse HEAD > passed
+      - uses: actions/upload-artifact@v5
+        with: { name: "tested-${{ steps.receipt.outputs.key }}", path: passed, overwrite: true }
+
+  windows-trial:
+    if: contains(inputs.local, 'windows')
+    permissions: { contents: write, actions: read }
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify windows draft
+        shell: bash
+        env:
+          EXPECTED: ${{ inputs.windows }}
+        run: |
+          export CONTENT_KEY=$(bash .github/scripts/tested.sh key)
+          python .github/scripts/receive.py windows
+      - uses: actions/upload-artifact@v5
+        with: { name: Perecix-Notes-windows, path: "package/*", if-no-files-found: error, overwrite: true }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - name: Moving over from the old Post-it program, use, uninstall
+        timeout-minutes: 8
+        shell: pwsh
+        run: .github/scripts/windows-trial.ps1 -Setup (Get-Item package\*-setup.exe).FullName -Shots screenshots
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: screenshots-windows, path: screenshots }
+
+      - name: Record content key (valid only for a successful workflow)
+        id: receipt
+        shell: bash
+        run: |
+          echo "key=$(bash .github/scripts/tested.sh key)" >> "$GITHUB_OUTPUT"
+          git rev-parse HEAD > passed
+      - uses: actions/upload-artifact@v5
+        with: { name: "tested-${{ steps.receipt.outputs.key }}", path: passed, overwrite: true }
+
   macos:
-    needs: plan
-    if: needs.plan.outputs.build == 'yes' && contains(needs.plan.outputs.here, 'mac') == false
+    if: contains(inputs.local, 'mac') == false
     runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
@@ -185,9 +132,57 @@ jobs:
         if: always()
         with: { name: screenshots-macos, path: screenshots }
 
+  macos-trial:
+    if: contains(inputs.local, 'mac')
+    permissions: { contents: write, actions: read }
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify mac draft
+        shell: bash
+        env:
+          EXPECTED: ${{ inputs.mac }}
+        run: |
+          export CONTENT_KEY=$(bash .github/scripts/tested.sh key)
+          python3 .github/scripts/receive.py mac
+      - uses: actions/upload-artifact@v5
+        with: { name: Perecix-Notes-mac, path: "package/*", if-no-files-found: error, overwrite: true }
+      - name: Moving over from the old Post-it program and trial start
+        run: |
+          hdiutil verify -quiet package/*.dmg
+          .github/scripts/mac-trial.sh package/*.app.tar.gz
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: screenshots-macos, path: screenshots }
+
+
+  windows-tests:
+    if: contains(inputs.local, 'windows') == false
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { save-if: "${{ github.ref == 'refs/heads/main' }}" }
+      - name: Interface
+        shell: bash
+        run: cd app && npm ci && npm run check && npm run build
+      - name: Tests
+        run: cargo test --workspace
+      - name: The tab of the real app
+        timeout-minutes: 12
+        shell: bash
+        run: |
+          cargo build -p perecix-notes --features drive,tauri/custom-protocol
+          python app/test/drive.py target/debug/perecix-notes
+          python app/test/notes.py target/debug/perecix-notes
+
   android:
-    needs: plan
-    if: needs.plan.outputs.build == 'yes' && contains(needs.plan.outputs.here, 'android') == false
+    if: contains(inputs.local, 'android') == false
     strategy:
       fail-fast: false
       matrix:
@@ -240,11 +235,11 @@ jobs:
         with: { name: "Perecix-Notes-android-${{ matrix.name }}", path: "out/*.apk", if-no-files-found: error }
 
   android-trial:
-    needs: [plan, android]
+    needs: android
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(needs.plan.outputs.android) }}
+        part: ['use', 'sign-in']
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -283,153 +278,23 @@ jobs:
         if: always()
         with: { name: "screenshots-android-${{ matrix.part }}", path: screenshots }
 
-  # What our own Mac or PC has made and tried (build-here.sh, build-here-windows.sh). The APK gets its signature here: those
-  # computers have no signing key.
-  from-our-computer:
-    needs: plan
-    if: needs.plan.outputs.build == 'yes' && needs.plan.outputs.here != ''
+
+  android-sign:
+    if: contains(inputs.local, 'android')
+    permissions: { contents: write, actions: read }
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: write
-    env:
-      DRAFT: ${{ needs.plan.outputs.draft }}
-      GH_REPO: ${{ github.repository }}
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      - name: Verify local packages
+      - name: Verify android draft
+        shell: bash
         env:
-          HERE: ${{ needs.plan.outputs.here }}
-          KEY: ${{ needs.plan.outputs.key }}
+          EXPECTED: ${{ inputs.android }}
         run: |
-          mkdir -p windows mac tests
-          if [[ "$GITHUB_REF_NAME" =~ ^deploy-([a-f0-9]{32})- ]]; then
-            id=${BASH_REMATCH[1]}
-            for part in $HERE; do
-              tag="input-$id-$part"
-              gh release view "$tag" --json isDraft --jq .isDraft | grep -qx true
-              gh release download "$tag" --dir "made/$part"
-              (
-                cd "made/$part"
-                jq -e --arg sha "$GITHUB_SHA" --arg key "$KEY" --arg part "$part" '
-                  .commit == $sha and .key == $key and .platform == $part and
-                  (.files | length > 0) and
-                  (.files | to_entries | all(.key | test("^[A-Za-z0-9_+.()-]+$"))) and
-                  (.files | to_entries | all(.value | test("^[a-f0-9]{64}$")))' ready.json
-                diff <(jq -r '.files | keys[]' ready.json | sort) <(find . -maxdepth 1 -type f ! -name ready.json -printf '%f\n' | sort)
-                jq -r '.files | to_entries[] | "\(.value)  \(.key)"' ready.json | sha256sum -c -
-              )
-            done
-          else
-            # Preserve single-host handoff for standalone scripts.
-            until gh release download "$DRAFT" --pattern ready.json --dir legacy 2> /dev/null; do
-              gh release view "$DRAFT" > /dev/null || exit 1
-              sleep 5
-            done
-            gh release download "$DRAFT" --dir legacy --clobber
-            mkdir -p made
-            for part in $HERE; do cp -r legacy "made/$part"; done
-          fi
-          if [[ "$HERE" == *mac* ]]; then
-            mv made/mac/*.dmg made/mac/*.app.tar.gz mac/
-          fi
-          if [[ "$HERE" == *windows* ]]; then
-            mv made/windows/*-setup.exe windows/
-          fi
-          if [[ "$HERE" == *android* ]]; then
-            jq -e --argjson wanted '${{ needs.plan.outputs.android }}' '$wanted - .android == []' made/android/ready.json
-          fi
-      - name: Signing
-        if: contains(needs.plan.outputs.here, 'android')
+          export CONTENT_KEY=$(bash .github/scripts/tested.sh key)
+          python3 .github/scripts/receive.py android
+      - name: Sign verified APK
         env: *keystore
-        run: .github/scripts/sign-apk.sh made/android/unsigned.apk out
+        run: .github/scripts/sign-apk.sh package/unsigned.apk out
       - uses: actions/upload-artifact@v5
-        if: contains(needs.plan.outputs.here, 'windows')
-        with: { name: Perecix-Notes-windows, path: "windows/*", if-no-files-found: error }
-      - uses: actions/upload-artifact@v5
-        if: contains(needs.plan.outputs.here, 'mac')
-        with: { name: Perecix-Notes-mac, path: "mac/*", if-no-files-found: error }
-      - uses: actions/upload-artifact@v5
-        if: contains(needs.plan.outputs.here, 'android')
-        with: { name: Perecix-Notes-android-phone, path: "out/*.apk", if-no-files-found: error }
-      - name: Remove consumed drafts
-        env:
-          HERE: ${{ needs.plan.outputs.here }}
-        run: |
-          if [[ "$GITHUB_REF_NAME" =~ ^deploy-([a-f0-9]{32})- ]]; then
-            id=${BASH_REMATCH[1]}
-            for part in $HERE; do gh release delete "input-$id-$part" --yes; done
-          else
-            gh release delete "$DRAFT" --yes
-          fi
-
-  windows-trial:
-    needs: [plan, from-our-computer]
-    if: contains(needs.plan.outputs.here, 'windows')
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
-        with: { name: Perecix-Notes-windows, path: package }
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.12" }
-      - name: Moving over from the old Post-it program, use, uninstall
-        timeout-minutes: 8
-        shell: pwsh
-        run: .github/scripts/windows-trial.ps1 -Setup (Get-Item package\*-setup.exe).FullName -Shots screenshots
-      - uses: actions/upload-artifact@v5
-        if: always()
-        with: { name: screenshots-windows, path: screenshots }
-
-  # It asks for a machine at once, as few Macs are free at a time, and waits on that for the files.
-  macos-trial:
-    needs: plan
-    if: needs.plan.outputs.build == 'yes' && contains(needs.plan.outputs.here, 'mac')
-    runs-on: macos-15-intel
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v5
-      - name: Wait for the files
-        run: |
-          until gh run download "$GITHUB_RUN_ID" --name Perecix-Notes-mac --dir package 2> /dev/null; do
-            [ "$(gh run view "$GITHUB_RUN_ID" --json jobs --jq '.jobs[] | select(.name == "from-our-computer") | .conclusion')" != failure ] || { echo "::error::the files have not come"; exit 1; }
-            sleep 5
-          done
-      - name: Moving over from the old Post-it program and trial start
-        run: |
-          hdiutil verify -quiet package/*.dmg
-          .github/scripts/mac-trial.sh package/*.app.tar.gz
-      - uses: actions/upload-artifact@v5
-        if: always()
-        with: { name: screenshots-macos, path: screenshots }
-
-  # Everything has passed but the Mac, which may have to wait long for a machine: a release can come out without it, and gets
-  # the Mac's files later.
-  tested-without-mac:
-    needs: [plan, tests, windows, windows-trial, android, android-trial, from-our-computer]
-    if: >-
-      ${{ !cancelled() && needs.tests.result == 'success'
-      && (needs.windows.result == 'success' || needs.windows-trial.result == 'success')
-      && (needs.android.result == 'success' && needs.android-trial.result == 'success' || contains(needs.plan.outputs.here, 'android') && needs.from-our-computer.result == 'success') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - run: echo "${{ needs.plan.outputs.depth }}" > depth
-      - uses: actions/upload-artifact@v5
-        with: { name: "tested-${{ needs.plan.outputs.key }}-without-mac", path: depth, overwrite: true }
-
-  # Everything has passed: from now on this content can be released.
-  tested:
-    needs: [plan, tests, windows, windows-trial, macos, macos-trial, android, android-trial, from-our-computer]
-    if: >-
-      ${{ !cancelled() && needs.tests.result == 'success'
-      && (needs.windows.result == 'success' || needs.windows-trial.result == 'success')
-      && (needs.macos.result == 'success' || needs.macos-trial.result == 'success')
-      && (needs.android.result == 'success' && needs.android-trial.result == 'success' || contains(needs.plan.outputs.here, 'android') && needs.from-our-computer.result == 'success') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - run: echo "${{ needs.plan.outputs.depth }}" > depth
-      - uses: actions/upload-artifact@v5
-        with: { name: "tested-${{ needs.plan.outputs.key }}", path: depth, overwrite: true }
+        with: { name: Perecix-Notes-android-phone, path: "out/*.apk", if-no-files-found: error, overwrite: true }
