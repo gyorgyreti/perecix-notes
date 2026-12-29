@@ -2319,7 +2319,7 @@ dependencies = [
 
 [[package]]
 name = "notes-core"
-version = "1.6.0"
+version = "1.6.1"
 dependencies = [
  "chrono",
  "futures",
@@ -2743,7 +2743,7 @@ dependencies = [
 
 [[package]]
 name = "perecix-notes"
-version = "1.6.0"
+version = "1.6.1"
 dependencies = [
  "base64 0.22.1",
  "block2",
@@ -4129,7 +4129,7 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-notes-mobile"
-version = "1.6.0"
+version = "1.6.1"
 dependencies = [
  "serde_json",
  "tauri",
