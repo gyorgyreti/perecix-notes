@@ -21,6 +21,7 @@ hand=yes depth=
 for a in "$@"; do case $a in --no-hand) hand= ;; --all) depth=full ;; *) echo "unknown: $a"; exit 2 ;; esac; done
 # Deploy schedules the desktop and emulator independently. It owns the handoff.
 part=${PERECIX_PART:-both}
+if [ "$part" = android ]; then depth=full; fi
 case "$part" in
   both) ;;
   windows|android) [ -z "$hand" ] || exit 2 ;;
@@ -183,7 +184,14 @@ mkdir -p "$W/out" "$W/trial"; find "$W/out" "$W/trial" "$W/windows/target/releas
 if [ "$part" = windows ]; then
   step windows windows
   all_well
-  (cd "$W/windows" && cargo test -p notes-core)
+  (
+    cd "$W/windows"
+    (cd app && npm run check)
+    cargo test --workspace
+    cargo build -p perecix-notes --features drive,tauri/custom-protocol
+    python app/test/drive.py target/debug/perecix-notes
+    python app/test/notes.py target/debug/perecix-notes
+  )
 cp "$W"/windows/target/release/bundle/nsis/*-setup.exe "$W/out/"
   jq -n --arg commit "$commit" '{commit: $commit}' > "$W/out/ready.json"
   exit 0
