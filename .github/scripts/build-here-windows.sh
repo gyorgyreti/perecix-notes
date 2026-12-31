@@ -98,13 +98,23 @@ copy() {
   [ "$(git rev-parse HEAD)" = "$commit" ] || exit 1
   if ! cmp -s app/package-lock.json app/node_modules/.made-from; then (cd app && npm ci); cp app/package-lock.json app/node_modules/.made-from; fi
 }
+# How many tests and checks of a step are done: Perecix Deploy shows the percentage from these lines.
+progress() {  # progress <step> [1 when the step itself is ready too]
+  local count
+  count=$(grep -cE '^(test .* [.][.][.] ok|ok: | *[0-9]+ s  fine: )' "$W/$1.log" 2> /dev/null)
+  echo "PROGRESS $1 $((${count:-0} + ${2:-0}))"
+}
 # Runs a step in the background, its output goes to a file.
 step() {
   local n=$1; shift
   (
     s=$SECONDS; set +e
+    export PYTHONUNBUFFERED=1; : > "$W/$n.log"
+    (last=; while sleep 2 && kill -0 $$ 2> /dev/null; do now=$(progress "$n"); [ "$now" = "$last" ] || echo "$now"; last=$now; done) & watch=$!
     (set -e; "$@") > "$W/$n.log" 2>&1
-    if [ $? = 0 ]; then say "$n: ready in $((SECONDS - s)) s"; else say "$n: FAILED, see $W/$n.log"; tail -25 "$W/$n.log"; exit 1; fi
+    result=$?
+    { kill $watch; wait $watch; } 2> /dev/null
+    if [ $result = 0 ]; then progress "$n" 1; say "$n: ready in $((SECONDS - s)) s"; else say "$n: FAILED, see $W/$n.log"; tail -25 "$W/$n.log"; exit 1; fi
   ) &
   pids+=($!)
 }
