@@ -165,7 +165,7 @@ npx tauri build               # telepítő
 
 Linuxon a program fejlesztéshez elindul, de nem támogatott.
 
-**Android:** az APK-t a **Build** munkafolyamat építi, és emulátoron ki is próbálja (`.github/scripts/android-trial.py`).
+**Android:** az APK-t a Deploy építteti meg, és emulátoron ki is próbáltatja (`.github/scripts/android-trial.py`).
 A kiadáshoz két titkos beállítás kell: `ANDROID_KEYSTORE` (a kulcstár base64-ben, a benne lévő kulcs neve `perecix-notes`)
 és `ANDROID_KEYSTORE_PASSWORD`. A kulcsot őrizd meg: más kulccsal aláírt frissítést az Android nem telepít, ezért a
 **Release** munkafolyamat megáll, ha a kulcs nem a már kiadott APK-é.
@@ -180,64 +180,52 @@ A kiadáshoz két titkos beállítás kell: `ANDROID_KEYSTORE` (a kulcstár base
 
 1. A pull requestben emeld a verziószámot az `app/src-tauri/tauri.conf.json`-ban, az `app/package.json`-ban és a gyökér
    `Cargo.toml`-ban (és a két lock fájlban).
-2. A **Build** munkafolyamat minden rendszer telepítőjét egyszerre építi meg és próbálja ki. Ha zöld, olvaszd be.
-3. Told fel a `v<verzió>` címkét a `main` ágon. A **Release** munkafolyamat pontosan a kipróbált fájlokat adja ki: aláírja a
-   frissítőcsomagokat, ellenőriz minden aláírást, és megnézi, hogy a telepített programok megkapják-e a frissítést. Semmi
-   nem épül újra, kivéve, ha közben más is került a `main` ágra. Ha már csak a Mac hiányzik, mert sokáig vár szabad gépre,
-   öt perc múlva a többi kijön, és a Mac fájljai később kerülnek ugyanabba a kiadásba; addig a Maceken nem jelenik meg a
-   frissítés.
+2. Próbáld ki a változást a saját gépeden, majd olvaszd be a `main` ágba. A pull request, a feltöltés és a címke nem indít el
+   semmit.
+3. A kiadást a [Perecix Deploy](https://github.com/gyorgyreti/perecix-deploy) készíti a `main` ágból. A saját gépeinken elkészítteti és
+   kipróbáltatja a telepítőket, a GitHub pedig tiszta gépeken is kipróbálja és aláírja őket. Utána pontosan a kipróbált
+   fájlokat adja ki, minden rendszerre egyszerre. Ha egy próba hibázik, semmi nem jelenik meg.
 
 **Melyik szám nő** (X.Y.Z): az X, ha valami megszokott dolog megszűnik, vagy a cetliket az előző verzió már nem tudja
 megnyitni; az Y új funkciónál; a Z javításnál és szövegváltozásnál.
 
-**Milyen mély a próba:** az utolsó kiadás óta változott fájlok döntik el (`.github/scripts/scope.py`), mert egy Z verzió
-lehet egy kijavított szó, de egy kijavított szinkron is:
-
-- csak szöveg és fordítás: elkészülnek és ellenőrzöttek a telepítők, és a programnak minden rendszeren el kell indulnia;
-- csak a felület vagy csak a telefon saját képernyői: ezek próbái is;
-- minden más (mentés, szinkron, bejelentkezés, frissítő), új X vagy Y, vagy ha nem dönthető el: minden próba.
+**Milyen mély a próba:** kiadás előtt minden próba lefut, bármi változott.
 
 #### Építés a saját Macünkön
 
-A GitHub ingyenes Mac gépei lassúak, és néha egy sincs szabad. A `.github/scripts/build-here.sh` a saját Macünkön, egyszerre
-készíti el a Mac telepítőjét és az APK-t, lefuttatja a teszteket és emulátorokban az androidos próbákat, majd a fájlokat
-átadja a Buildnek:
+A `.github/scripts/build-here.sh` scriptet a saját Macünkön a Deploy indítja: elkészíti a Mac telepítőjét és az APK-t, lefuttatja a teszteket
+és emulátorokban az androidos próbákat. Kézzel akkor
+hasznos, ha a fájlokat szeretnéd megnézni. Commitolj, majd:
 
-1. Commitolj, majd indítsd el a `.github/scripts/build-here.sh`-t. Néhány másodperc múlva kiírja, hogy „push now”.
-2. Told fel az ágat, és nyisd meg a pull requestet. A Build látja, hogy a Mac dolgozik, maga csak a windowsos telepítőt
-   készíti el, és vár.
-3. A Build a GitHub egy tiszta Macjén kipróbálja a Mac telepítőjét, és aláírja az APK-t. A beolvasztás és a kiadás ugyanaz,
-   mint fent.
+```
+.github/scripts/build-here.sh --no-hand
+```
 
-Ha a gép ki van kapcsolva, nincs teendő: a Build mindent maga készít el, csak lassabban. Ha a script hibázik, a Buildnél a
-*Re-run all jobs* ugyanezt teszi. Hetente kétszer a Build amúgy is mindent maga készít el.
+A gépen nincs aláíró kulcs. A script azt futtatja, ami a commitban van, ezért **másvalaki pull requestjén soha ne indítsd el.**
 
-A gépen nincs aláíró kulcs, és semmi olyan nem fut rajta, amit a GitHub indíthatna: csak az, amit ott kézzel indítanak.
-**Másvalaki pull requestjén soha ne indítsd el.**
+Kézzel indítva csak azokat az androidos próbákat futtatja, amelyeket a változott fájlok indokolnak; a `--all` mindet.
 
 Egyszer kell hozzá, minden a `~/.perecix-build` mappában (a rendszerbe és a parancssor beállításaiba nem kerül semmi):
 `rustup` és `cargo` a Mac és az Android célrendszereivel, egy JDK 17 a `jdk`-ban, az androidos eszközök az `sdk`-ban
 (parancssori eszközök, platform tools, platform és build tools, NDK, emulátor, az `android-35;google_apis;arm64-v8a`
-rendszerkép), és a `google_client.json`. `--no-hand` nélkül egy bejelentkezett `gh` is.
+rendszerkép), és a `google_client.json`.
 
 #### Építés a saját PC-nken
 
-A `.github/scripts/build-here-windows.sh` ugyanez windowsos gépre: elkészíti a windowsos telepítőt és az APK-t, emulátorokban
-lefuttatja az androidos próbákat, majd átadja a fájlokat. A Build közben elkészíti a Mac telepítőjét, egy tiszta gépen
-kipróbálja a windowsost, és aláírja az APK-t; a kiadás most is megjelenhet, mielőtt a Mac elkészül. Commitolj, indítsd el
-PowerShellből, és ha kiírja, hogy „push now”, told fel az ágat:
+A `.github/scripts/build-here-windows.sh` ugyanez windowsos gépre: elkészíti a windowsos telepítőt és az APK-t,
+és emulátorokban lefuttatja az androidos próbákat. Kézzel,
+PowerShellből:
 
 ```
-& "$env:ProgramFiles\Git\bin\bash.exe" .github/scripts/build-here-windows.sh
+& "$env:ProgramFiles\Git\bin\bash.exe" .github/scripts/build-here-windows.sh --no-hand
 ```
 
 A telepítőt a PC nem próbálja ki: az ott telepített Notes cetlijeinek mappájába írna. Amit fent az
-aláíró kulcsról, a mások pull requestjéről és a hibákról írtunk, itt is érvényes. Ugyanazon a tartalmon a két gép közül csak az
-egyik dolgozzon.
+aláíró kulcsról és a mások pull requestjéről írtunk, itt is érvényes.
 
 Egyszer kell hozzá, minden a `~/.perecix-build` mappában (vagy a `PERECIX_BUILD`-ben megadottban): `rustup` és `cargo` az
 Android célrendszereivel (`aarch64`, `armv7`), egy JDK 17 a `jdk`-ban, az androidos eszközök az `sdk`-ban, mint a
-Macen, de az `android-35;google_apis;x86_64` rendszerképpel, `jq` és egy bejelentkezett `gh` a `bin`-ben, és a
+Macen, de az `android-35;google_apis;x86_64` rendszerképpel, `jq` a `bin`-ben, és a
 `google_client.json`. Magára a gépre Git, Node 22, Python 3, a Visual Studio C++ eszközei kellenek, és a Windows szolgáltatásai
 között bekapcsolt *Windows Hypervisor Platform*, mert ezen fut az emulátor.
 

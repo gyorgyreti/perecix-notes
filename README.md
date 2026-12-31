@@ -166,7 +166,7 @@ npx tauri build               # installer
 
 On Linux the app starts for development, but it is not supported.
 
-**Android:** the **Build** workflow makes the APK and tries it on an emulator (`.github/scripts/android-trial.py`). A
+**Android:** Deploy has the APK made and tried on an emulator (`.github/scripts/android-trial.py`). A
 release needs two secrets: `ANDROID_KEYSTORE` (the keystore in base64, with a key named `perecix-notes` in it) and
 `ANDROID_KEYSTORE_PASSWORD`. Keep the key safe: Android does not install an update signed with another key, so the
 **Release** workflow stops if the key is not that of the released APK.
@@ -184,62 +184,50 @@ release needs two secrets: `ANDROID_KEYSTORE` (the keystore in base64, with a ke
 
 1. In the pull request, raise the version in `app/src-tauri/tauri.conf.json`, `app/package.json` and the root `Cargo.toml`
    (and in the two lock files).
-2. The **Build** workflow makes and tries the installers of every system, side by side. Once it is green, merge.
-3. Push the tag `v<version>` on `main`. The **Release** workflow publishes the very files that Build has tried: it signs the
-   update packages, checks every signature, and looks whether installed copies are offered the update. Nothing is built
-   again, unless something else got to `main` in the meantime. If everything has passed but the Mac, which may wait long for
-   a free machine, the rest comes out after five minutes, and the Mac's files are added to the same release later; until
-   then Macs are not offered the update.
+2. Try the change on your own computer, then merge it to `main`. Pull requests, pushes and tags start no workflow.
+3. [Perecix Deploy](https://github.com/gyorgyreti/perecix-deploy) makes the release from `main`. It has the installers made and tried on our own computers,
+   and GitHub tries them on clean machines and signs them. Then it publishes the very files that were tried, all systems
+   together. If a trial fails, nothing is published.
 
 **Which number goes up** (X.Y.Z): X if something people are used to stops working or their notes can no longer be opened by
 the version before; Y for a new feature; Z for fixes and for changes of texts.
 
-**How deep the trials go** depends on the files changed since the last release (`.github/scripts/scope.py`), as a Z version
-may be a corrected word and a corrected sync too:
-
-- only texts and translations: the installers are made and checked, and the app has to start on every system;
-- only the interface or only the phone's own screens: the trials of that part too;
-- anything else (saving, syncing, sign-in, the updater), a new X or Y, or if it cannot be told: every trial.
+**How deep the trials go:** before a release every trial runs, whatever has changed.
 
 #### Building on our own Mac
 
-GitHub's free Macs are slow, and sometimes there is none. `.github/scripts/build-here.sh` makes the Mac's installer and the
-APK on our own Mac, side by side, runs the tests and the Android trials in emulators, and hands the files over to
-Build:
+Deploy starts `.github/scripts/build-here.sh` on our own Mac: it makes the Mac's installer and the APK, and runs the tests
+and the Android trials in emulators. By hand it is good
+for looking at the files. Commit first, then:
 
-1. Commit, then start `.github/scripts/build-here.sh`. In a few seconds it says "push now".
-2. Push and open the pull request. Build sees that the Mac is at work, makes only the Windows installer itself, and waits.
-3. Build tries the Mac's installer on a clean Mac of GitHub, and signs the APK. Merging and releasing are the same as above.
+```
+.github/scripts/build-here.sh --no-hand
+```
 
-If the computer is off, there is nothing to do: Build makes everything itself, only slower. If the script fails, *Re-run all
-jobs* at Build does the same. Twice a week Build makes everything itself anyway.
+The computer has no signing key. The script runs what is in the commit, so **never start it on someone else's pull request.**
 
-The computer has no signing key, and nothing runs on it that GitHub could start: only what is started there by hand. **Never
-start it on someone else's pull request.**
+Started by hand, it runs the Android trials that the changed files call for; `--all` runs every one.
 
 It needs, once, all in `~/.perecix-build` (nothing goes to the system or to the shell's settings): `rustup` and `cargo` with
 the Mac's and Android's targets, a JDK 17 in `jdk`, the Android tools in `sdk` (command line tools, platform tools, platform
-and build tools, NDK, emulator, the `android-35;google_apis;arm64-v8a` image), and `google_client.json`. Without
-`--no-hand` it also needs a signed in `gh`.
+and build tools, NDK, emulator, the `android-35;google_apis;arm64-v8a` image), and `google_client.json`.
 
 #### Building on our own PC
 
-`.github/scripts/build-here-windows.sh` is the same for a Windows PC: it makes the Windows installer and the APK, runs the
-Android trials in emulators, and hands the files over. Build makes the Mac's installer meanwhile, tries the Windows one on a
-clean machine, and signs the APK; a release can come out before the Mac is ready, as always. Commit, then start it from
-PowerShell, and push when it says "push now":
+`.github/scripts/build-here-windows.sh` is the same for a Windows PC: it makes the Windows installer and the APK, and runs the
+Android trials in emulators. By hand,
+from PowerShell:
 
 ```
-& "$env:ProgramFiles\Git\bin\bash.exe" .github/scripts/build-here-windows.sh
+& "$env:ProgramFiles\Git\bin\bash.exe" .github/scripts/build-here-windows.sh --no-hand
 ```
 
 The installer is not tried on the PC: that would write into the folder of the Notes installed there. What is
-said above about signing keys, someone else's pull requests and failures holds here too. Only one of the two computers should
-work on the same content.
+said above about signing keys and someone else's pull requests holds here too.
 
 It needs, once, all in `~/.perecix-build` (or in the folder named in `PERECIX_BUILD`): `rustup` and `cargo` with Android's
 targets (`aarch64`, `armv7`), a JDK 17 in `jdk`, the Android tools in `sdk` as on the Mac, but with the
-`android-35;google_apis;x86_64` image, `jq` and a signed in `gh` in `bin`, and `google_client.json`. On the computer itself it
+`android-35;google_apis;x86_64` image, `jq` in `bin`, and `google_client.json`. On the computer itself it
 needs Git, Node 22, Python 3, the C++ tools of Visual Studio, and *Windows Hypervisor Platform* turned on among the Windows
 features, which the emulator runs on.
 
